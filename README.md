@@ -53,14 +53,31 @@ Interactive documentation: http://127.0.0.1:8000/docs.
 | `PATCH /clients/{id}` | Change only the fields sent; `null` clears an optional field |
 | `POST /clients/{id}/archive`, `POST /clients/{id}/unarchive` | Hide from the default list, or show again |
 | `/services` | Same operations; fields: `name`, `default_price_agorot` |
+| `POST /appointments` | Create an appointment: `starts_at`, `ends_at`, optional `title`, `service_id`, `note` |
+| `GET /appointments?from=...&to=...` | List the appointments that overlap a period of at most 92 days, by start time: `limit`, `offset`, `include_cancelled` |
+| `GET /appointments/{id}` | Read one appointment with its attendees |
+| `PATCH /appointments/{id}` | Change only the fields sent; `null` clears an optional field |
+| `POST /appointments/{id}/cancel`, `POST /appointments/{id}/uncancel` | Cancel, or schedule again |
+| `POST /appointments/{id}/attendees` | Add a client: `client_id` (200 instead of 201 if already added) |
+| `PATCH /appointments/{id}/attendees/{client_id}` | Set `attendance`: `expected`, `present` or `absent` |
+| `DELETE /appointments/{id}/attendees/{client_id}` | Remove an attendee whose attendance is `expected` |
 
-Every client and service route requires the token and works only on the current
-account. A record of another account answers 404, like one that does not exist.
-Nothing is deleted: archived records keep their history.
+Every client, service and appointment route requires the token and works only on the
+current account. A record of another account answers 404, like one that does not exist.
+Clients, services and appointments are never deleted: archive or cancel them instead.
+
+A request that the current state forbids answers 409: changing a cancelled appointment,
+using an archived client or service, removing an attendee whose attendance is recorded,
+or adding more than 200 attendees.
+
+Times must include a timezone (`2026-03-10T10:00:00+02:00`) and are returned in UTC
+(`2026-03-10T08:00:00Z`). In a URL, use the `Z` form or encode `+` as `%2B`.
+An appointment lasts at most 24 hours. One that ends exactly at `from`, or starts exactly
+at `to`, is not listed.
 
 Prices are whole numbers of agorot (1 ILS = 100 agorot): 150 ILS is `15000`.
 
-**Do not put sensitive data in `note`**: no health information, identity numbers or other
+**Do not put sensitive data in `title` or `note`**: no health information, identity numbers or other
 private details. Clients may be minors; keep only what you need to run your schedule.
 
 ```powershell

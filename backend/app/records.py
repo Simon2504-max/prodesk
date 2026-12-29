@@ -9,7 +9,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models import AccountRecord
+from app.models import AccountRecord, ArchivableRecord
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +29,7 @@ def create[T: AccountRecord](
     return record
 
 
-def list_records[T: AccountRecord](
+def list_records[T: ArchivableRecord](
     db: Session,
     model: type[T],
     account_id: uuid.UUID,
@@ -47,11 +47,18 @@ def list_records[T: AccountRecord](
 
 
 def get[T: AccountRecord](
-    db: Session, model: type[T], account_id: uuid.UUID, record_id: uuid.UUID
+    db: Session,
+    model: type[T],
+    account_id: uuid.UUID,
+    record_id: uuid.UUID,
+    *,
+    lock: bool = False,
 ) -> T:
-    record = db.scalar(
-        select(model).where(model.id == record_id, model.account_id == account_id)
-    )
+    """With lock=True, other transactions wait before changing the same record."""
+    query = select(model).where(model.id == record_id, model.account_id == account_id)
+    if lock:
+        query = query.with_for_update()
+    record = db.scalar(query)
     if record is None:
         raise RecordNotFound
     return record
@@ -75,7 +82,7 @@ def update[T: AccountRecord](
     return record
 
 
-def set_archived[T: AccountRecord](
+def set_archived[T: ArchivableRecord](
     db: Session,
     model: type[T],
     account_id: uuid.UUID,

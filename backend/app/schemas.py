@@ -1,10 +1,13 @@
+import re
 import uuid
-from datetime import datetime
-from typing import Annotated, Any
+from datetime import UTC, datetime
+from typing import Annotated, Any, Literal
 
 from pydantic import (
     AfterValidator,
+    AwareDatetime,
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     EmailStr,
     Field,
@@ -44,6 +47,26 @@ Note = Annotated[
 ]
 # Strict: 10.0, "100" and true are refused rather than converted.
 PriceAgorot = Annotated[int, Field(strict=True, ge=0, le=10_000_000)]
+
+
+def _require_iso_format(value: Any) -> Any:
+    # Pydantic would also accept a number of seconds, which carries no timezone.
+    if not isinstance(value, str) or not re.match(r"\d{4}-\d{2}-\d{2}", value):
+        raise ValueError("not an ISO 8601 datetime")
+    return value
+
+
+def _to_utc(value: datetime) -> datetime:
+    try:
+        return value.astimezone(UTC)
+    except OverflowError:
+        raise ValueError("out of range") from None
+
+
+# A datetime without a timezone is refused.
+UtcDatetime = Annotated[
+    AwareDatetime, BeforeValidator(_require_iso_format), AfterValidator(_to_utc)
+]
 
 
 class RequestModel(BaseModel):
@@ -91,13 +114,16 @@ class MeResponse(BaseModel):
     account: AccountOut
 
 
-class PageParams(BaseModel):
+class PageLimits(BaseModel):
     """Query parameters shared by the list endpoints."""
 
-    include_archived: bool = False
     limit: int = Field(default=50, ge=1, le=100)
     # Bounded because the database refuses integers over 64 bits.
     offset: int = Field(default=0, ge=0, le=1_000_000)
+
+
+class PageParams(PageLimits):
+    include_archived: bool = False
 
 
 class UpdateModel(RequestModel):
@@ -153,3 +179,65 @@ class ServiceUpdate(UpdateModel):
 
 class ServiceOut(RecordOut):
     default_price_agorot: int
+
+
+class AppointmentCreate(RequestModel):
+    title: RecordName | None = None
+    service_id: uuid.UUID | None = None
+    starts_at: UtcDatetime
+    ends_at: UtcDatetime
+    note: Note | None = None
+
+
+class AppointmentUpdate(UpdateModel):
+    title: RecordName | None = None
+    service_id: uuid.UUID | None = None
+    starts_at: UtcDatetime = None
+    ends_at: UtcDatetime = None
+    note: Note | None = None
+
+
+class AppointmentListParams(PageLimits):
+    start: UtcDatetime = Field(alias="from")
+    end: UtcDatetime = Field(alias="to")
+    include_cancelled: bool = False
+
+
+class AppointmentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    service_id: uuid.UUID | None
+    title: str | None
+    starts_at: datetime
+    ends_at: datetime
+    note: str | None
+    status: Literal["scheduled", "cancelled"]
+    cancelled_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+
+Attendance = Literal["expected", "present", "absent"]
+
+
+class AttendeeAdd(RequestModel):
+    client_id: uuid.UUID
+
+
+class AttendeeUpdate(RequestModel):
+    attendance: Attendance
+
+
+class AttendeeOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    client_id: uuid.UUID
+    client_name: str
+    attendance: Attendance
+    created_at: datetime
+    updated_at: datetime
+
+
+class AppointmentDetail(AppointmentOut):
+    attendees: list[AttendeeOut]

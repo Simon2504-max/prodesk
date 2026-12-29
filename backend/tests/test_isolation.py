@@ -63,8 +63,8 @@ RESOURCES = [
 
 
 def all_rows(connection: Connection, table: str) -> list[tuple]:
-    rows = connection.execute(text(f"SELECT * FROM {table} ORDER BY id"))
-    return [tuple(row) for row in rows]
+    rows = connection.execute(text(f"SELECT * FROM {table}"))
+    return sorted((tuple(row) for row in rows), key=str)
 
 
 @pytest.mark.parametrize("archived", [False, True])
@@ -140,3 +140,129 @@ def test_account_id_in_a_body_is_refused(
         }
 
     assert all_rows(connection, resource) == before
+
+
+PERIOD = {"starts_at": "2026-03-10T08:00:00Z", "ends_at": "2026-03-10T09:00:00Z"}
+DAY = {"from": "2026-03-10T00:00:00Z", "to": "2026-03-11T00:00:00Z"}
+
+
+@pytest.mark.parametrize("cancelled", [False, True])
+def test_appointments_of_another_account_cannot_be_reached(
+    client: TestClient,
+    login: Callable,
+    two_accounts: tuple[dict, dict],
+    connection: Connection,
+    cancelled: bool,
+) -> None:
+    _, b = two_accounts
+    as_a, as_b = login("a@example.com"), login("b@example.com")
+    own = client.post("/appointments", json=PERIOD, headers=as_a).json()
+    other = client.post("/appointments", json=PERIOD, headers=as_b).json()
+    if cancelled:
+        # Otherwise a leaking "uncancel" would have nothing to change.
+        client.post(f"/appointments/{other['id']}/cancel", headers=as_b)
+    before = all_rows(connection, "appointments")
+    assert len(before) == 2
+
+    for method, action, body in (
+        ("GET", "", None),
+        ("PATCH", "", {"title": "Changed"}),
+        ("PATCH", "", {}),
+        ("POST", "/cancel", None),
+        ("POST", "/uncancel", None),
+    ):
+        refused, unknown = (
+            client.request(
+                method, f"/appointments/{record_id}{action}", json=body, headers=as_a
+            )
+            for record_id in (other["id"], uuid.uuid4())
+        )
+        assert refused.status_code == unknown.status_code == 404
+        assert refused.json() == unknown.json() == {"detail": "Not found"}
+
+    listed = client.get(
+        "/appointments",
+        params=DAY | {"include_cancelled": True, "account_id": b["account"]["id"]},
+        headers=as_a,
+    )
+    assert [item["id"] for item in listed.json()] == [own["id"]]
+    assert all_rows(connection, "appointments") == before
+
+
+@pytest.mark.parametrize("archived", [False, True])
+def test_service_of_another_account_cannot_be_used(
+    client: TestClient,
+    login: Callable,
+    two_accounts: tuple[dict, dict],
+    connection: Connection,
+    archived: bool,
+) -> None:
+    as_a, as_b = login("a@example.com"), login("b@example.com")
+    service = client.post(
+        "/services", json={"name": "Demo", "default_price_agorot": 0}, headers=as_b
+    ).json()
+    if archived:
+        # Must not answer 409, which would reveal that the service exists.
+        client.post(f"/services/{service['id']}/archive", headers=as_b)
+    own = client.post("/appointments", json=PERIOD, headers=as_a).json()
+    before = all_rows(connection, "appointments")
+
+    for service_id in (service["id"], str(uuid.uuid4())):
+        body = {"service_id": service_id}
+        for response in (
+            client.post("/appointments", json=PERIOD | body, headers=as_a),
+            client.patch(f"/appointments/{own['id']}", json=body, headers=as_a),
+        ):
+            assert response.status_code == 404
+            assert response.json() == {"detail": "Not found"}
+
+    assert all_rows(connection, "appointments") == before
+
+
+def test_attendees_of_another_account_cannot_be_reached(
+    client: TestClient,
+    login: Callable,
+    two_accounts: tuple[dict, dict],
+    connection: Connection,
+) -> None:
+    as_a, as_b = login("a@example.com"), login("b@example.com")
+    a_client, b_client, b_other = (
+        client.post("/clients", json={"name": "Demo"}, headers=headers).json()["id"]
+        for headers in (as_a, as_b, as_b)
+    )
+    # B's archived client must not answer 409, which would reveal that it exists.
+    client.post(f"/clients/{b_other}/archive", headers=as_b)
+    a_url, b_url = (
+        "/appointments/"
+        + client.post("/appointments", json=PERIOD, headers=headers).json()["id"]
+        for headers in (as_a, as_b)
+    )
+    for url, client_id, headers in ((a_url, a_client, as_a), (b_url, b_client, as_b)):
+        response = client.post(
+            f"{url}/attendees", json={"client_id": client_id}, headers=headers
+        )
+        assert response.status_code == 201
+    tables = ("appointments", "appointment_attendees", "clients")
+    before = [all_rows(connection, table) for table in tables]
+    assert [len(rows) for rows in before] == [2, 2, 3]
+
+    present = {"attendance": "present"}
+    unknown = str(uuid.uuid4())
+    attempts = [
+        ("POST", f"{b_url}/attendees", {"client_id": a_client}),
+        ("POST", f"{b_url}/attendees", {"client_id": b_client}),
+        ("PATCH", f"{b_url}/attendees/{b_client}", present),
+        ("DELETE", f"{b_url}/attendees/{b_client}", None),
+    ]
+    for client_id in (b_client, b_other, unknown):
+        attempts += [
+            ("POST", f"{a_url}/attendees", {"client_id": client_id}),
+            ("PATCH", f"{a_url}/attendees/{client_id}", present),
+            ("DELETE", f"{a_url}/attendees/{client_id}", None),
+        ]
+    for method, url, body in attempts:
+        response = client.request(method, url, json=body, headers=as_a)
+        assert response.status_code == 404, (method, url)
+        assert response.json() == {"detail": "Not found"}
+
+    assert [all_rows(connection, table) for table in tables] == before

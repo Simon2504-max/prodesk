@@ -30,6 +30,12 @@ def test_business_routes_are_covered() -> None:
             f"/{resource}/{{{record_id}}}/archive",
             f"/{resource}/{{{record_id}}}/unarchive",
         }
+    assert paths >= {
+        "/appointments",
+        "/appointments/{appointment_id}",
+        "/appointments/{appointment_id}/cancel",
+        "/appointments/{appointment_id}/uncancel",
+    }
 
 
 @pytest.mark.parametrize(("method", "path"), OPERATIONS)

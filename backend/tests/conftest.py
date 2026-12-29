@@ -121,6 +121,14 @@ def login(client: TestClient) -> Callable[..., dict[str, str]]:
 
 
 @pytest.fixture
+def api(client: TestClient, register: Callable, login: Callable) -> TestClient:
+    """The test client, logged in."""
+    register()
+    client.headers.update(login())
+    return client
+
+
+@pytest.fixture
 def two_accounts(register: Callable) -> tuple[dict, dict]:
     return (
         register(email="a@example.com", name="Account A"),

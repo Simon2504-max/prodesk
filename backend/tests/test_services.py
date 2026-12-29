@@ -13,14 +13,6 @@ DEMO = {"name": "Demo lesson", "default_price_agorot": 15_000}
 
 
 @pytest.fixture
-def api(client: TestClient, register: Callable, login: Callable) -> TestClient:
-    """The test client, logged in."""
-    register()
-    client.headers.update(login())
-    return client
-
-
-@pytest.fixture
 def create(api: TestClient) -> Callable[..., dict]:
     def _create(**values: object) -> dict:
         response = api.post("/services", json=DEMO | values)

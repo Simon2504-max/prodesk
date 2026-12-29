@@ -47,11 +47,18 @@ def list_records[T: ArchivableRecord](
 
 
 def get[T: AccountRecord](
-    db: Session, model: type[T], account_id: uuid.UUID, record_id: uuid.UUID
+    db: Session,
+    model: type[T],
+    account_id: uuid.UUID,
+    record_id: uuid.UUID,
+    *,
+    lock: bool = False,
 ) -> T:
-    record = db.scalar(
-        select(model).where(model.id == record_id, model.account_id == account_id)
-    )
+    """With lock=True, other transactions wait before changing the same record."""
+    query = select(model).where(model.id == record_id, model.account_id == account_id)
+    if lock:
+        query = query.with_for_update()
+    record = db.scalar(query)
     if record is None:
         raise RecordNotFound
     return record

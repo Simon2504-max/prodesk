@@ -54,6 +54,11 @@ def test_token_pairing_a_user_with_another_account_is_refused(
 
 RESOURCES = [
     ("clients", {"name": "Dana Demo", "phone": "050-0000000"}, {"name": "Changed"}),
+    (
+        "services",
+        {"name": "Demo lesson", "default_price_agorot": 15_000},
+        {"default_price_agorot": 0},
+    ),
 ]
 
 

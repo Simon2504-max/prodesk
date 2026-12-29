@@ -1,5 +1,6 @@
 """Every business route refuses a missing, invalid or expired token."""
 
+import re
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -20,13 +21,15 @@ OPERATIONS = [
 ]
 
 
-def test_client_routes_are_covered() -> None:
-    assert {path for _, path in OPERATIONS} >= {
-        "/clients",
-        "/clients/{client_id}",
-        "/clients/{client_id}/archive",
-        "/clients/{client_id}/unarchive",
-    }
+def test_business_routes_are_covered() -> None:
+    paths = {path for _, path in OPERATIONS}
+    for resource, record_id in (("clients", "client_id"), ("services", "service_id")):
+        assert paths >= {
+            f"/{resource}",
+            f"/{resource}/{{{record_id}}}",
+            f"/{resource}/{{{record_id}}}/archive",
+            f"/{resource}/{{{record_id}}}/unarchive",
+        }
 
 
 @pytest.mark.parametrize(("method", "path"), OPERATIONS)
@@ -42,8 +45,7 @@ def test_token_is_required(
         get_settings().secret_key.get_secret_value(),
         now=datetime.now(UTC) - timedelta(minutes=31),
     )
-    url = path.replace("{client_id}", str(uuid.uuid4()))
-    assert "{" not in url
+    url = re.sub(r"{\w+}", str(uuid.uuid4()), path)
 
     for headers in (
         {},

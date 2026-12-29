@@ -6,7 +6,7 @@ from fastapi import FastAPI
 
 from app.config import get_settings
 from app.errors import register_error_handlers
-from app.routes import auth, clients, me
+from app.routes import auth, clients, me, services
 
 # Uvicorn only configures its own loggers; without this, our INFO messages are lost.
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: [%(name)s] %(message)s")
@@ -24,6 +24,7 @@ register_error_handlers(app)
 app.include_router(auth.router)
 app.include_router(me.router)
 app.include_router(clients.router)
+app.include_router(services.router)
 
 
 @app.get("/health")

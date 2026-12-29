@@ -10,16 +10,17 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import records
-from app.models import Appointment, Service
+from app.models import Appointment, AppointmentAttendee, Client, Service
 
 logger = logging.getLogger(__name__)
 
 MAX_DURATION = timedelta(hours=24)
 MAX_LIST_PERIOD = timedelta(days=92)
+MAX_ATTENDEES = 200
 
 
 class RuleConflict(Exception):
@@ -129,3 +130,107 @@ def set_cancelled(
             "%s Appointment %s", "Cancelled" if cancelled else "Uncancelled", appointment.id
         )
     return appointment
+
+
+def list_attendees(
+    db: Session, account_id: uuid.UUID, appointment_id: uuid.UUID
+) -> Sequence[AppointmentAttendee]:
+    query = (
+        select(AppointmentAttendee)
+        .join(Client, Client.id == AppointmentAttendee.client_id)
+        .where(
+            AppointmentAttendee.appointment_id == appointment_id,
+            AppointmentAttendee.account_id == account_id,
+        )
+        .order_by(func.lower(Client.name), Client.id)
+    )
+    return db.scalars(query).all()
+
+
+def _find_attendee(
+    db: Session, account_id: uuid.UUID, appointment_id: uuid.UUID, client_id: uuid.UUID
+) -> AppointmentAttendee | None:
+    return db.scalar(
+        select(AppointmentAttendee).where(
+            AppointmentAttendee.appointment_id == appointment_id,
+            AppointmentAttendee.client_id == client_id,
+            AppointmentAttendee.account_id == account_id,
+        )
+    )
+
+
+def _get_attendee(
+    db: Session, account_id: uuid.UUID, appointment_id: uuid.UUID, client_id: uuid.UUID
+) -> AppointmentAttendee:
+    attendee = _find_attendee(db, account_id, appointment_id, client_id)
+    if attendee is None:
+        raise records.RecordNotFound
+    return attendee
+
+
+def add_attendee(
+    db: Session, account_id: uuid.UUID, appointment_id: uuid.UUID, client_id: uuid.UUID
+) -> tuple[AppointmentAttendee, bool]:
+    """Return the attendee, and whether it was added by this call."""
+    _get_for_change(db, account_id, appointment_id)
+    client = records.get(db, Client, account_id, client_id)
+    attendee = _find_attendee(db, account_id, appointment_id, client_id)
+    if attendee is not None:
+        return attendee, False
+    if client.archived_at is not None:
+        raise RuleConflict(f"Client {client_id} is archived")
+    count = db.scalar(
+        select(func.count())
+        .select_from(AppointmentAttendee)
+        .where(
+            AppointmentAttendee.appointment_id == appointment_id,
+            AppointmentAttendee.account_id == account_id,
+        )
+    )
+    if count >= MAX_ATTENDEES:
+        raise RuleConflict(f"Appointment {appointment_id} is full")
+    now = datetime.now(UTC)
+    attendee = AppointmentAttendee(
+        appointment_id=appointment_id,
+        client_id=client_id,
+        account_id=account_id,
+        created_at=now,
+        updated_at=now,
+    )
+    db.add(attendee)
+    db.commit()
+    logger.info("Added Client %s to Appointment %s", client_id, appointment_id)
+    return attendee, True
+
+
+def set_attendance(
+    db: Session,
+    account_id: uuid.UUID,
+    appointment_id: uuid.UUID,
+    client_id: uuid.UUID,
+    attendance: str,
+) -> AppointmentAttendee:
+    _get_for_change(db, account_id, appointment_id)
+    attendee = _get_attendee(db, account_id, appointment_id, client_id)
+    attendee.attendance = attendance
+    attendee.updated_at = datetime.now(UTC)
+    db.commit()
+    logger.info(
+        "Set attendance of Client %s in Appointment %s", client_id, appointment_id
+    )
+    return attendee
+
+
+def remove_attendee(
+    db: Session, account_id: uuid.UUID, appointment_id: uuid.UUID, client_id: uuid.UUID
+) -> None:
+    """Recorded attendance must first be reset, so that it is never lost by accident."""
+    _get_for_change(db, account_id, appointment_id)
+    attendee = _get_attendee(db, account_id, appointment_id, client_id)
+    if attendee.attendance != "expected":
+        raise RuleConflict(
+            f"Attendance of Client {client_id} in Appointment {appointment_id} is recorded"
+        )
+    db.delete(attendee)
+    db.commit()
+    logger.info("Removed Client %s from Appointment %s", client_id, appointment_id)

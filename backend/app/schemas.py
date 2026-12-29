@@ -216,3 +216,28 @@ class AppointmentOut(BaseModel):
     cancelled_at: datetime | None
     created_at: datetime
     updated_at: datetime
+
+
+Attendance = Literal["expected", "present", "absent"]
+
+
+class AttendeeAdd(RequestModel):
+    client_id: uuid.UUID
+
+
+class AttendeeUpdate(RequestModel):
+    attendance: Attendance
+
+
+class AttendeeOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    client_id: uuid.UUID
+    client_name: str
+    attendance: Attendance
+    created_at: datetime
+    updated_at: datetime
+
+
+class AppointmentDetail(AppointmentOut):
+    attendees: list[AttendeeOut]

@@ -159,3 +159,10 @@ class AppointmentAttendee(Base):
     attendance: Mapped[str] = mapped_column(String(20), default="expected")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    # Read only: the key columns above are always set explicitly.
+    client: Mapped[Client] = relationship(lazy="joined", innerjoin=True, viewonly=True)
+
+    @property
+    def client_name(self) -> str:
+        return self.client.name

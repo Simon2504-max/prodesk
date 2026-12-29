@@ -35,6 +35,8 @@ def test_business_routes_are_covered() -> None:
         "/appointments/{appointment_id}",
         "/appointments/{appointment_id}/cancel",
         "/appointments/{appointment_id}/uncancel",
+        "/appointments/{appointment_id}/attendees",
+        "/appointments/{appointment_id}/attendees/{client_id}",
     }
 
 

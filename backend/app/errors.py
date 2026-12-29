@@ -2,6 +2,8 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from app.records import RecordNotFound
+
 
 def _validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
     # The default FastAPI response repeats the submitted values, passwords included.
@@ -16,6 +18,10 @@ def _validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
     return JSONResponse(status_code=422, content={"detail": detail})
 
 
+def _record_not_found(_: Request, __: Exception) -> JSONResponse:
+    return JSONResponse(status_code=404, content={"detail": "Not found"})
+
+
 def _unexpected_error(_: Request, __: Exception) -> JSONResponse:
     # Starlette re-raises the exception after this response, so the server logs it.
     return JSONResponse(status_code=500, content={"detail": "Internal server error"})
@@ -23,4 +29,5 @@ def _unexpected_error(_: Request, __: Exception) -> JSONResponse:
 
 def register_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(RequestValidationError, _validation_error)
+    app.add_exception_handler(RecordNotFound, _record_not_found)
     app.add_exception_handler(Exception, _unexpected_error)

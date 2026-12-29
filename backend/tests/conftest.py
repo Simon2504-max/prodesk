@@ -121,6 +121,14 @@ def login(client: TestClient) -> Callable[..., dict[str, str]]:
 
 
 @pytest.fixture
+def two_accounts(register: Callable) -> tuple[dict, dict]:
+    return (
+        register(email="a@example.com", name="Account A"),
+        register(email="b@example.com", name="Account B"),
+    )
+
+
+@pytest.fixture
 def count_rows(connection: Connection) -> Callable[[str], int]:
     def _count(table: str) -> int:
         return connection.scalar(text(f"SELECT count(*) FROM {table}"))

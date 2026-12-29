@@ -47,6 +47,21 @@ Interactive documentation: http://127.0.0.1:8000/docs.
 | `POST /auth/register` | Create an account and its user |
 | `POST /auth/login` | Get an access token, valid for 30 minutes |
 | `GET /me` | Current user and account (requires the token) |
+| `POST /clients` | Create a client: `name`, optional `phone`, `email`, `note` |
+| `GET /clients` | List clients by name: `limit` (50 by default, 100 at most), `offset`, `include_archived` |
+| `GET /clients/{id}` | Read one client |
+| `PATCH /clients/{id}` | Change only the fields sent; `null` clears an optional field |
+| `POST /clients/{id}/archive`, `POST /clients/{id}/unarchive` | Hide from the default list, or show again |
+| `/services` | Same operations; fields: `name`, `default_price_agorot` |
+
+Every client and service route requires the token and works only on the current
+account. A record of another account answers 404, like one that does not exist.
+Nothing is deleted: archived records keep their history.
+
+Prices are whole numbers of agorot (1 ILS = 100 agorot): 150 ILS is `15000`.
+
+**Do not put sensitive data in `note`**: no health information, identity numbers or other
+private details. Clients may be minors; keep only what you need to run your schedule.
 
 ```powershell
 $body = @{ account_name="Demo Studio"; email="demo@example.com"; password="demo-password-123" } | ConvertTo-Json
@@ -55,6 +70,9 @@ Invoke-RestMethod http://localhost:8000/auth/register -Method Post -ContentType 
 $login = @{ email="demo@example.com"; password="demo-password-123" } | ConvertTo-Json
 $token = (Invoke-RestMethod http://localhost:8000/auth/login -Method Post -ContentType application/json -Body $login).access_token
 Invoke-RestMethod http://localhost:8000/me -Headers @{ Authorization = "Bearer $token" }
+
+$service = @{ name="Demo lesson"; default_price_agorot=15000 } | ConvertTo-Json
+Invoke-RestMethod http://localhost:8000/services -Method Post -ContentType application/json -Body $service -Headers @{ Authorization = "Bearer $token" }
 ```
 
 ## Tests

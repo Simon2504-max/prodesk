@@ -9,7 +9,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models import AccountRecord
+from app.models import AccountRecord, ArchivableRecord
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +29,7 @@ def create[T: AccountRecord](
     return record
 
 
-def list_records[T: AccountRecord](
+def list_records[T: ArchivableRecord](
     db: Session,
     model: type[T],
     account_id: uuid.UUID,
@@ -75,7 +75,7 @@ def update[T: AccountRecord](
     return record
 
 
-def set_archived[T: AccountRecord](
+def set_archived[T: ArchivableRecord](
     db: Session,
     model: type[T],
     account_id: uuid.UUID,

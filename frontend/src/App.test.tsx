@@ -1,0 +1,229 @@
+import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, useLocation } from "react-router";
+import { expect, it, vi } from "vitest";
+import { App } from "./App";
+import { getToken, startSession } from "./auth/session";
+import { he } from "./i18n/he";
+import { fakeApi, fakeToken, json, ME } from "./test/fakes";
+
+const RAW = "raw server text";
+const PASSWORD = "demo-password-123";
+
+function Address() {
+  const { pathname, search, hash } = useLocation();
+  return <output data-testid="address">{pathname + search + hash}</output>;
+}
+
+function open(path: string) {
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <App />
+      <Address />
+    </MemoryRouter>,
+  );
+  return userEvent.setup();
+}
+
+const address = () => screen.getByTestId("address").textContent;
+const field = (label: string) => screen.getByLabelText(label);
+const button = (name: string) => screen.getByRole("button", { name });
+const loggedIn = () => json(200, { access_token: fakeToken(), token_type: "bearer" });
+
+async function fillLogin(user: ReturnType<typeof userEvent.setup>) {
+  await user.type(field(he.fields.email), "demo@example.com");
+  await user.type(field(he.fields.password), PASSWORD);
+}
+
+async function fillRegister(user: ReturnType<typeof userEvent.setup>, password = PASSWORD) {
+  await user.type(field(he.fields.accountName), "Demo Studio");
+  await user.type(field(he.fields.email), "demo@example.com");
+  await user.type(field(he.fields.password), password);
+}
+
+it.each(["/", "/clients", "/agenda", "/payments", "/unknown"])(
+  "sends a visitor from %s to login",
+  (path) => {
+    open(path);
+
+    expect(address()).toBe("/login");
+    expect(screen.getByRole("heading", { name: he.login.title })).toBeVisible();
+  },
+);
+
+it("logs in and shows the account name and the navigation", async () => {
+  const fake = fakeApi({ "POST /auth/login": loggedIn, "GET /me": () => json(200, ME) });
+  const user = open("/login");
+
+  await fillLogin(user);
+  await user.keyboard("{Enter}");
+
+  expect(await screen.findByText("Demo Studio")).toBeVisible();
+  expect(address()).toBe("/");
+  const links = screen.getAllByRole("link");
+  expect(links).toHaveLength(3);
+  for (const link of links) expect(link).toHaveTextContent(he.shell.comingSoon);
+  for (const [url] of fake.mock.calls) expect(url).not.toContain(PASSWORD);
+});
+
+it("sends a logged-in user from login to the application", async () => {
+  startSession(fakeToken());
+  fakeApi({ "GET /me": () => json(200, ME) });
+  open("/login");
+
+  expect(await screen.findByText("Demo Studio")).toBeVisible();
+  expect(address()).toBe("/");
+});
+
+it("opens a section", async () => {
+  startSession(fakeToken());
+  fakeApi({ "GET /me": () => json(200, ME) });
+  const user = open("/");
+
+  await user.click(screen.getByRole("link", { name: new RegExp(he.shell.agenda) }));
+
+  expect(await screen.findByRole("heading", { name: he.shell.agenda })).toBeVisible();
+});
+
+it("clears the token on logout", async () => {
+  startSession(fakeToken());
+  fakeApi({ "GET /me": () => json(200, ME) });
+  const user = open("/");
+  await screen.findByText("Demo Studio");
+
+  await user.click(button(he.shell.logout));
+
+  expect(address()).toBe("/login");
+  expect(getToken()).toBeNull();
+  expect(sessionStorage).toHaveLength(0);
+  expect(screen.queryByText("Demo Studio")).not.toBeInTheDocument();
+});
+
+it("returns to login when the token expires while the page is open", async () => {
+  vi.useFakeTimers();
+  try {
+    startSession(fakeToken(60));
+    fakeApi({ "GET /me": () => json(200, ME) });
+    open("/");
+    await act(() => vi.advanceTimersByTimeAsync(59_000));
+    expect(address()).toBe("/");
+
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+
+    expect(address()).toBe("/login");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("returns to login when the API refuses the token", async () => {
+  startSession(fakeToken());
+  fakeApi({ "GET /me": () => json(401, { detail: RAW }) });
+  open("/");
+
+  await waitFor(() => expect(address()).toBe("/login"));
+  expect(getToken()).toBeNull();
+  expect(document.body).not.toHaveTextContent(RAW);
+});
+
+it("offers to retry when the account cannot be loaded", async () => {
+  startSession(fakeToken());
+  let broken = true;
+  fakeApi({ "GET /me": () => (broken ? json(500, { detail: RAW }) : json(200, ME)) });
+  const user = open("/");
+
+  await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(he.errors.server));
+  expect(document.body).not.toHaveTextContent(RAW);
+  broken = false;
+  await user.click(button(he.shell.retry));
+
+  expect(await screen.findByText("Demo Studio")).toBeVisible();
+  expect(screen.getByRole("alert")).toBeEmptyDOMElement();
+});
+
+it("announces a failed login and keeps the user on the form", async () => {
+  fakeApi({ "POST /auth/login": () => json(401, { detail: RAW }) });
+  const user = open("/login");
+
+  await fillLogin(user);
+  await user.click(button(he.login.submit));
+
+  const alert = screen.getByRole("alert");
+  await waitFor(() => expect(alert).toHaveTextContent(he.login.wrongCredentials));
+  expect(alert).toHaveAttribute("aria-live", "assertive");
+  expect(document.body).not.toHaveTextContent(RAW);
+  expect(button(he.login.submit)).toBeEnabled();
+  expect(address()).toBe("/login");
+});
+
+it("disables the button while sending", async () => {
+  let answer: (response: Response) => void = () => undefined;
+  const fake = fakeApi({
+    "POST /auth/login": () => new Promise<Response>((resolve) => (answer = resolve)),
+  });
+  const user = open("/login");
+
+  await fillLogin(user);
+  await user.keyboard("{Enter}");
+  expect(button(he.login.sending)).toBeDisabled();
+  await user.type(field(he.fields.password), "{Enter}");
+  expect(fake).toHaveBeenCalledTimes(1);
+
+  await act(async () => answer(json(500, {})));
+  expect(button(he.login.submit)).toBeEnabled();
+});
+
+it("shows field errors in Hebrew, linked to the fields, without calling the API", async () => {
+  const fake = fakeApi({});
+  const user = open("/register");
+
+  await user.click(button(he.register.submit));
+
+  expect(field(he.fields.accountName)).toHaveAccessibleDescription(
+    he.validation.accountNameRequired,
+  );
+  expect(field(he.fields.email)).toHaveAccessibleDescription(he.validation.emailInvalid);
+  expect(field(he.fields.password)).toHaveAccessibleDescription(
+    `${he.register.passwordHint} ${he.validation.passwordTooShort}`,
+  );
+  await waitFor(() => expect(field(he.fields.accountName)).toHaveFocus());
+  expect(fake).not.toHaveBeenCalled();
+});
+
+it("registers, then opens login with the email filled in and out of the address", async () => {
+  fakeApi({ "POST /auth/register": () => json(201, ME) });
+  const user = open("/register");
+
+  await fillRegister(user);
+  await user.click(button(he.register.submit));
+
+  expect(await screen.findByText(he.login.registered)).toBeVisible();
+  expect(field(he.fields.email)).toHaveValue("demo@example.com");
+  expect(field(he.fields.password)).toHaveValue("");
+  expect(address()).toBe("/login");
+});
+
+it.each([
+  [409, he.register.refused],
+  [422, he.errors.invalid],
+  [500, he.errors.server],
+])("shows a generic message when registering answers %i", async (status, message) => {
+  fakeApi({ "POST /auth/register": () => json(status, { detail: RAW }) });
+  const user = open("/register");
+
+  await fillRegister(user);
+  await user.click(button(he.register.submit));
+
+  await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(message));
+  expect(document.body).not.toHaveTextContent(RAW);
+});
+
+it("explains a network error", async () => {
+  vi.stubGlobal("fetch", () => Promise.reject(new TypeError(RAW)));
+  const user = open("/login");
+
+  await fillLogin(user);
+  await user.click(button(he.login.submit));
+
+  await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(he.errors.network));
+});

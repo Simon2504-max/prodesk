@@ -47,7 +47,7 @@ it("marks only the unfinished sections as coming soon", () => {
   open();
 
   expect(within(tile("clients")).queryByText(he.shell.comingSoon)).not.toBeInTheDocument();
-  expect(within(tile("agenda")).getByText(he.shell.comingSoon)).toBeVisible();
+  expect(within(tile("agenda")).queryByText(he.shell.comingSoon)).not.toBeInTheDocument();
   expect(within(tile("payments")).getByText(he.shell.comingSoon)).toBeVisible();
 });
 

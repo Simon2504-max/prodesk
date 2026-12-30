@@ -1,10 +1,9 @@
 import { type ReactNode, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { type ApiErrorKind, errorKind } from "../api/errors";
 import type { RecordBase, Resource } from "../api/records";
-import { useLoad } from "../api/useLoad";
+import { useAction } from "../api/useAction";
 import { useStrings } from "../i18n";
-import { LoadFailure } from "./LoadFailure";
+import { Loader } from "./Loader";
 import type { ListState } from "./RecordList";
 import { ArchivedChip } from "./StatusChip";
 import { ValidatedForm } from "./ValidatedForm";
@@ -29,25 +28,14 @@ export function RecordScreen<Values, Item extends RecordBase & Values>(
       <Link to={`/${props.section}`} className="back">
         {strings.records.back}
       </Link>
-      {id === undefined ? props.children(null) : <Loaded key={id} id={id} {...props} />}
+      {id === undefined ? (
+        props.children(null)
+      ) : (
+        <Loader key={id} load={() => props.resource.get(id)}>
+          {props.children}
+        </Loader>
+      )}
     </div>
-  );
-}
-
-function Loaded<Values, Item extends RecordBase & Values>({
-  id,
-  resource,
-  children,
-}: ScreenProps<Values, Item> & { id: string }) {
-  const strings = useStrings();
-  const { value, failure, retry } = useLoad(() => resource.get(id));
-  return (
-    <>
-      {/* The API calls an address that is not an id "invalid": for the user, nothing is there. */}
-      <LoadFailure failure={failure === "invalid" ? "notFound" : failure} onRetry={retry} />
-      {!value && !failure && <p role="status">{strings.shell.loading}</p>}
-      {value && children(value)}
-    </>
   );
 }
 
@@ -100,7 +88,10 @@ export function RecordForm<Values extends object, Item extends RecordBase & Valu
   );
 }
 
-function changedFields<Values extends object>(before: Values, after: Values): Partial<Values> {
+export function changedFields<Values extends object>(
+  before: Values,
+  after: Values,
+): Partial<Values> {
   const changes: Partial<Values> = {};
   for (const field of Object.keys(after) as (keyof Values)[]) {
     if (after[field] !== before[field]) changes[field] = after[field];
@@ -118,21 +109,13 @@ function ArchiveSection<Values, Item extends RecordBase & Values>({
 }) {
   const { records, errors } = useStrings();
   const [archived, setArchived] = useState(record.archived_at !== null);
-  const [sending, setSending] = useState(false);
-  const [failure, setFailure] = useState<ApiErrorKind | null>(null);
+  const { sending, failure, run } = useAction();
 
-  async function toggle() {
-    setFailure(null);
-    setSending(true);
-    try {
+  const toggle = () =>
+    run(async () => {
       const updated = await resource.setArchived(record.id, !archived);
       setArchived(updated.archived_at !== null);
-    } catch (error) {
-      setFailure(errorKind(error));
-    } finally {
-      setSending(false);
-    }
-  }
+    });
 
   return (
     <section className="archive">
@@ -142,7 +125,7 @@ function ArchiveSection<Values, Item extends RecordBase & Values>({
         {failure && errors[failure]}
       </div>
       {/* Not disabled while sending: the button would lose the keyboard focus. */}
-      <button type="button" aria-disabled={sending} onClick={sending ? undefined : toggle}>
+      <button type="button" aria-disabled={sending} onClick={toggle}>
         {archived ? records.unarchive : records.archive}
       </button>
     </section>

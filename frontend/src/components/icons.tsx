@@ -76,3 +76,37 @@ export function AddIcon() {
     </Icon>
   );
 }
+
+export function ExpectedIcon() {
+  return (
+    <Icon>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
+    </Icon>
+  );
+}
+
+export function PresentIcon() {
+  return (
+    <Icon>
+      <path d="M4.5 12.5l5 5 10-11" />
+    </Icon>
+  );
+}
+
+export function AbsentIcon() {
+  return (
+    <Icon>
+      <path d="M6 6l12 12M18 6 6 18" />
+    </Icon>
+  );
+}
+
+export function CancelledIcon() {
+  return (
+    <Icon>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M5.8 5.8l12.4 12.4" />
+    </Icon>
+  );
+}

@@ -23,6 +23,8 @@ export function json(status: number, body: unknown): Response {
   });
 }
 
+export const noContent = () => new Response(null, { status: 204 });
+
 type Handler = (url: URL) => Response | Promise<Response>;
 
 /** Fake the API: one handler per "METHOD /path". Anything else fails the call. */

@@ -28,8 +28,12 @@ async function send(path: string, init: RequestInit, token?: string): Promise<Re
   }
 }
 
-async function read<T>(response: Response): Promise<T> {
+function check(response: Response): void {
   if (!response.ok) throw new ApiError(KIND_BY_STATUS[response.status] ?? "server");
+}
+
+async function read<T>(response: Response): Promise<T> {
+  check(response);
   try {
     return (await response.json()) as T;
   } catch {
@@ -43,7 +47,7 @@ export async function postPublic<T>(path: string, body: unknown): Promise<T> {
 }
 
 /** Call an endpoint as the logged-in user. A 401 ends the session. */
-async function callPrivate<T>(path: string, init: RequestInit): Promise<T> {
+async function callPrivate(path: string, init: RequestInit): Promise<Response> {
   const token = getToken();
   if (!token) {
     clearSession();
@@ -52,17 +56,22 @@ async function callPrivate<T>(path: string, init: RequestInit): Promise<T> {
   const response = await send(path, init, token);
   // A late answer to an old token must not end a newer session.
   if (response.status === 401 && getToken() === token) clearSession();
-  return read<T>(response);
+  return response;
 }
 
-export function getPrivate<T>(path: string): Promise<T> {
-  return callPrivate<T>(path, { method: "GET" });
+export async function getPrivate<T>(path: string): Promise<T> {
+  return read<T>(await callPrivate(path, { method: "GET" }));
 }
 
-export function postPrivate<T>(path: string, body?: unknown): Promise<T> {
-  return callPrivate<T>(path, { method: "POST", body: JSON.stringify(body) });
+export async function postPrivate<T>(path: string, body?: unknown): Promise<T> {
+  return read<T>(await callPrivate(path, { method: "POST", body: JSON.stringify(body) }));
 }
 
-export function patchPrivate<T>(path: string, body: unknown): Promise<T> {
-  return callPrivate<T>(path, { method: "PATCH", body: JSON.stringify(body) });
+export async function patchPrivate<T>(path: string, body: unknown): Promise<T> {
+  return read<T>(await callPrivate(path, { method: "PATCH", body: JSON.stringify(body) }));
+}
+
+/** The answer to a removal has no content. */
+export async function deletePrivate(path: string): Promise<void> {
+  check(await callPrivate(path, { method: "DELETE" }));
 }

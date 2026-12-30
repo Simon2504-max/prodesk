@@ -56,11 +56,17 @@ npm run dev
 ```
 Open http://localhost:5173 (not `127.0.0.1`: the API allows this exact address).
 
-Screens: home, clients and services (list, create, edit, archive and restore). Agenda and
-payments are marked "coming soon". The home link comes first in the navigation of every screen
+Screens: home, clients and services (list, create, edit, archive and restore), and the agenda
+(week view, sessions, attendance). Payments are marked "coming soon". The home link comes first in the navigation of every screen
 after login. Prices are typed in shekels and sent as whole agorot.
 After an update, rebuild the API (`docker compose build api`, then `docker compose up -d --wait`):
-with an older API, the browser refuses to save edits.
+with an older API, the browser refuses to save edits or to remove an attendee.
+
+The agenda week starts on Sunday, and a session is shown on the day it starts. Times are typed
+and read in Israel time, whatever the time zone of the computer, and sent in UTC. Tick "ends the
+next day" for a session that ends after midnight. A time that does not exist, when summer time
+starts, is refused. When an hour repeats, at the start of winter time, its first occurrence is
+used. The browser decides how the date and time fields look (24 hours or AM/PM).
 
 If Windows Smart App Control blocks the tools, run them in a container instead, from the
 repository root:

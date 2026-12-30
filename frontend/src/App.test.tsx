@@ -4,6 +4,7 @@ import { expect, it, vi } from "vitest";
 import { getToken, startSession } from "./auth/session";
 import { he } from "./i18n/he";
 import { address, openApp, openLoggedIn } from "./test/app";
+import { session } from "./test/appointments";
 import { fakeApi, fakeToken, json, ME } from "./test/fakes";
 
 const RAW = "raw server text";
@@ -25,7 +26,7 @@ async function fillRegister(user: UserEvent, password = PASSWORD) {
   await user.type(field(he.fields.password), password);
 }
 
-it.each(["/", "/clients", "/services/new", "/agenda", "/payments", "/unknown"])(
+it.each(["/", "/clients", "/services/new", "/agenda", "/agenda/a1", "/payments", "/unknown"])(
   "sends a visitor from %s to login",
   (path) => {
     openApp(path);
@@ -61,7 +62,7 @@ it("logs in and shows the account name and the navigation", async () => {
     he.shell.home,
     he.shell.clients,
     he.shell.services,
-    `${he.shell.agenda} ${he.shell.comingSoon}`,
+    he.shell.agenda,
     `${he.shell.payments} ${he.shell.comingSoon}`,
   ]);
   for (const [url] of fake.mock.calls) expect(url).not.toContain(PASSWORD);
@@ -77,9 +78,7 @@ it("sends a logged-in user from login to the application", async () => {
 });
 
 it("opens a section", async () => {
-  startSession(fakeToken());
-  fakeApi({ "GET /me": () => json(200, ME) });
-  const user = openApp("/");
+  const { user } = openLoggedIn("/", { "GET /appointments": () => json(200, []) });
 
   await user.click(navigation().getByRole("link", { name: new RegExp(he.shell.agenda) }));
 
@@ -93,6 +92,8 @@ const records = {
   "GET /clients/x1": () => json(200, { ...RECORD, phone: null, email: null, note: null }),
   "GET /services": () => json(200, []),
   "GET /services/x1": () => json(200, { ...RECORD, default_price_agorot: 15_000 }),
+  "GET /appointments": () => json(200, []),
+  "GET /appointments/a1": () => json(200, session()),
 };
 
 it.each([
@@ -104,6 +105,9 @@ it.each([
   ["/services/new", he.services.add],
   ["/services/x1", he.services.edit],
   ["/agenda", he.shell.agenda],
+  ["/agenda/new", he.agenda.add],
+  ["/agenda/a1", "Demo session"],
+  ["/agenda/a1/edit", he.agenda.edit],
   ["/payments", he.shell.payments],
 ])("puts the home link first in the navigation on %s", async (path, title) => {
   openLoggedIn(path, records);
@@ -118,7 +122,7 @@ it.each([
 });
 
 it("goes home with the keyboard", async () => {
-  const { user } = openLoggedIn("/agenda", {});
+  const { user } = openLoggedIn("/agenda", { "GET /appointments": () => json(200, []) });
   const home = navigation().getByRole("link", { name: he.shell.home });
 
   // The ProDesk name and the logout button come before the navigation.

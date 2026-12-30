@@ -1,4 +1,9 @@
-import { type InputHTMLAttributes, type TextareaHTMLAttributes, useId } from "react";
+import {
+  type InputHTMLAttributes,
+  type SelectHTMLAttributes,
+  type TextareaHTMLAttributes,
+  useId,
+} from "react";
 
 interface Texts {
   label: string;
@@ -8,11 +13,12 @@ interface Texts {
 
 type Props = Texts &
   (
-    | ({ multiline?: false } & InputHTMLAttributes<HTMLInputElement>)
-    | ({ multiline: true } & TextareaHTMLAttributes<HTMLTextAreaElement>)
+    | ({ kind?: "input" } & InputHTMLAttributes<HTMLInputElement>)
+    | ({ kind: "multiline" } & TextareaHTMLAttributes<HTMLTextAreaElement>)
+    | ({ kind: "select" } & SelectHTMLAttributes<HTMLSelectElement>)
   );
 
-export function FormField({ label, hint, error, multiline, ...control }: Props) {
+export function FormField({ label, hint, error, kind, ...control }: Props) {
   const id = useId();
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
@@ -25,8 +31,10 @@ export function FormField({ label, hint, error, multiline, ...control }: Props) 
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
-      {multiline ? (
+      {kind === "multiline" ? (
         <textarea {...(control as TextareaHTMLAttributes<HTMLTextAreaElement>)} {...linked} />
+      ) : kind === "select" ? (
+        <select {...(control as SelectHTMLAttributes<HTMLSelectElement>)} {...linked} />
       ) : (
         <input {...(control as InputHTMLAttributes<HTMLInputElement>)} {...linked} />
       )}

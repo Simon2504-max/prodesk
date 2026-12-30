@@ -48,7 +48,7 @@ def test_no_origin_is_allowed_by_default() -> None:
     assert "access-control-allow-origin" not in response.headers
 
 
-@pytest.mark.parametrize("method", ["GET", "POST", "PATCH"])
+@pytest.mark.parametrize("method", ["GET", "POST", "PATCH", "DELETE"])
 def test_preflight_from_the_allowed_origin_is_accepted(method: str) -> None:
     response = preflight(ALLOWED, method=method)
 
@@ -56,15 +56,16 @@ def test_preflight_from_the_allowed_origin_is_accepted(method: str) -> None:
     assert response.headers["access-control-allow-origin"] == ALLOWED
 
 
-def test_preflight_from_another_origin_is_refused() -> None:
-    response = preflight(OTHER)
+@pytest.mark.parametrize("method", ["POST", "DELETE"])
+def test_preflight_from_another_origin_is_refused(method: str) -> None:
+    response = preflight(OTHER, method=method)
 
     assert response.status_code == 400
     assert "access-control-allow-origin" not in response.headers
 
 
 def test_preflight_refuses_unused_methods_and_headers() -> None:
-    assert preflight(ALLOWED, method="DELETE").status_code == 400
+    assert preflight(ALLOWED, method="PUT").status_code == 400
     assert preflight(ALLOWED, headers="x-other").status_code == 400
 
 

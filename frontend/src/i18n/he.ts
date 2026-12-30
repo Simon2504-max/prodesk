@@ -177,6 +177,7 @@ export const he = {
     period: "תקופה",
     history: "תשלומים שהתקבלו",
     noPayments: "עדיין לא נרשמו תשלומים.",
+    firstPayment: "לרישום התשלום הראשון",
     addPayment: "רישום תשלום",
     adding: "התשלום נרשם…",
     payRemaining: "מילוי כל הסכום שנשאר",

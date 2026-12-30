@@ -27,9 +27,8 @@ async function day(date: string) {
 
 it("shows that the week is loading, then that it is empty", async () => {
   let answer: (response: Response) => void = () => undefined;
-  openLoggedIn("/agenda", {
-    "GET /appointments": () => new Promise<Response>((resolve) => (answer = resolve)),
-  });
+  const response = new Promise<Response>((resolve) => (answer = resolve));
+  openLoggedIn("/agenda", { "GET /appointments": () => response });
 
   expect(await range()).toHaveTextContent("03.01.2027 – 09.01.2027");
   expect(screen.getByText(he.shell.loading)).toBeVisible();

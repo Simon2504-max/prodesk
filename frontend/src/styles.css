@@ -6,10 +6,16 @@
 
 body {
   margin: 0;
-  font-family: system-ui, "Segoe UI", Arial, sans-serif;
+  font-family: var(--font);
   line-height: 1.5;
-  color: #1c2430;
-  background: #f4f6f9;
+  color: var(--color-text);
+  background: var(--color-page);
+}
+
+h1 {
+  margin-block: 0 var(--space-4);
+  font-size: 1.75rem;
+  line-height: 1.25;
 }
 
 button,
@@ -18,21 +24,29 @@ input {
 }
 
 a {
-  color: #1d4ed8;
+  color: var(--color-primary);
 }
 
 :focus-visible {
-  outline: 3px solid #1d4ed8;
+  outline: 3px solid var(--color-focus);
   outline-offset: 2px;
 }
 
-button {
-  padding-block: 0.5rem;
-  padding-inline: 1rem;
-  border: 1px solid #6b7686;
-  border-radius: 0.5rem;
-  color: inherit;
-  background: #fff;
+button,
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-block-size: var(--target-min);
+  padding-block: var(--space-2);
+  padding-inline: var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  font-weight: 600;
+  text-decoration: none;
+  color: var(--color-text);
+  background: var(--color-surface);
   cursor: pointer;
 }
 
@@ -42,73 +56,105 @@ button:disabled {
 }
 
 .primary {
+  border-color: var(--color-primary);
+  font-size: 1.125rem;
+  color: var(--color-on-primary);
+  background: var(--color-primary);
+}
+
+.primary:hover:not(:disabled) {
+  border-color: var(--color-primary-hover);
+  background: var(--color-primary-hover);
+}
+
+form .primary {
   inline-size: 100%;
-  border-color: #1d4ed8;
-  color: #fff;
-  background: #1d4ed8;
 }
 
 .brand {
   margin: 0;
+  font-size: 1.25rem;
   font-weight: 700;
+  color: var(--color-primary);
 }
 
 .auth {
   max-inline-size: 26rem;
-  margin-block: 3rem;
+  margin-block: var(--space-6);
   margin-inline: auto;
-  padding: 1.5rem;
-  border-radius: 0.75rem;
-  background: #fff;
+  padding: var(--space-5);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+/* The link that ends the card is a target like any other. */
+.auth > p > a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--target-min);
+  padding-inline: var(--space-1);
 }
 
 .field {
-  margin-block-end: 1rem;
+  margin-block-end: var(--space-4);
 }
 
 .field label {
   display: block;
+  margin-block-end: var(--space-1);
   font-weight: 600;
 }
 
 .field input {
   inline-size: 100%;
-  padding: 0.5rem;
-  border: 1px solid #6b7686;
-  border-radius: 0.5rem;
+  min-block-size: var(--target-min);
+  padding-block: var(--space-2);
+  padding-inline: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  color: inherit;
+  background: var(--color-surface);
 }
 
-.field input[aria-invalid="true"] {
-  border-color: #b42318;
+.field [aria-invalid="true"] {
+  border-color: var(--color-danger);
 }
 
 .hint {
-  margin: 0;
+  margin-block: var(--space-1) 0;
   font-size: 0.875rem;
-  color: #4a5565;
+  color: var(--color-text-muted);
 }
 
 .field-error,
 .form-error {
   margin: 0;
-  color: #b42318;
+  color: var(--color-danger);
 }
 
 .form-error:not(:empty) {
-  margin-block-end: 1rem;
+  margin-block-end: var(--space-4);
 }
 
 .notice {
-  color: #146c43;
+  color: var(--color-success);
 }
 
 .shell header {
   display: flex;
   align-items: center;
-  gap: 1rem;
-  padding: 0.75rem 1rem;
-  border-block-end: 1px solid #d5dbe3;
-  background: #fff;
+  gap: var(--space-4);
+  padding-block: var(--space-3);
+  padding-inline: var(--space-4);
+  background: var(--color-surface);
+}
+
+.shell header a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--target-min);
+  text-decoration: none;
 }
 
 .account {
@@ -120,22 +166,50 @@ button:disabled {
 .shell nav {
   display: flex;
   flex-wrap: wrap;
-  gap: 1rem;
-  padding: 0.75rem 1rem;
+  gap: var(--space-2);
+  padding-block: var(--space-2);
+  padding-inline: var(--space-4);
+  border-block-end: 1px solid var(--color-divider);
+  background: var(--color-surface);
+}
+
+.shell nav a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--target-min);
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-control);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.shell nav a:hover {
+  text-decoration: underline;
 }
 
 .shell nav a[aria-current="page"] {
-  font-weight: 700;
+  color: var(--color-on-primary);
+  background: var(--color-primary);
 }
 
 .badge {
-  padding-inline: 0.5rem;
-  border-radius: 1rem;
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-pill);
   font-size: 0.75rem;
-  color: #4a5565;
-  background: #e4e9f0;
+  font-weight: 600;
+  color: var(--color-on-badge);
+  background: var(--color-badge);
+}
+
+.shell nav .badge {
+  color: var(--color-on-chip-archived);
+  background: var(--color-chip-archived);
 }
 
 .shell main {
-  padding: 1rem;
+  max-inline-size: 64rem;
+  margin-inline: auto;
+  padding-block: var(--space-5);
+  padding-inline: var(--space-4);
 }

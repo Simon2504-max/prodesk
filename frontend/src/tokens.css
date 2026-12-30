@@ -1,0 +1,52 @@
+/*
+ * The whole theme: change it here, never in styles.css or in a component.
+ * tokens.test.ts checks that text stays readable (WCAG AA, 4.5:1) on every background.
+ */
+:root {
+  --font: system-ui, "Segoe UI", Arial, sans-serif;
+
+  --color-page: #fbf7f2;
+  --color-surface: #ffffff;
+  --color-text: #1f2937;
+  --color-text-muted: #4b5563;
+  --color-border: #6b7280;
+  --color-divider: #e7e0d6;
+  --color-focus: #1f2937;
+  --color-primary: #4338ca;
+  --color-primary-hover: #3730a3;
+  --color-on-primary: #ffffff;
+  --color-danger: #b42318;
+  --color-success: #146c43;
+
+  --color-tile-clients: #0f766e;
+  --color-tile-agenda: #6d28d9;
+  --color-tile-payments: #b83210;
+  --color-on-tile: #ffffff;
+  --color-badge: #ffffff;
+  --color-on-badge: #1f2937;
+
+  --color-chip-paid: #dcfce7;
+  --color-on-chip-paid: #14532d;
+  --color-chip-partial: #fef3c7;
+  --color-on-chip-partial: #78350f;
+  --color-chip-unpaid: #fee2e2;
+  --color-on-chip-unpaid: #7f1d1d;
+  --color-chip-archived: #e5e7eb;
+  --color-on-chip-archived: #374151;
+
+  --radius-control: 0.75rem;
+  --radius-card: 1.25rem;
+  --radius-pill: 999px;
+
+  --shadow-card: 0 1px 3px rgb(31 41 55 / 14%);
+  --shadow-raised: 0 8px 20px rgb(31 41 55 / 20%);
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+
+  --target-min: 2.75rem;
+}

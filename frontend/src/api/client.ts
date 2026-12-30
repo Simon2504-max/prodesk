@@ -6,6 +6,7 @@ const TIMEOUT_MS = 15_000;
 
 const KIND_BY_STATUS: Record<number, ApiErrorKind> = {
   401: "unauthorized",
+  404: "notFound",
   409: "conflict",
   422: "invalid",
 };
@@ -42,14 +43,26 @@ export async function postPublic<T>(path: string, body: unknown): Promise<T> {
 }
 
 /** Call an endpoint as the logged-in user. A 401 ends the session. */
-export async function getPrivate<T>(path: string): Promise<T> {
+async function callPrivate<T>(path: string, init: RequestInit): Promise<T> {
   const token = getToken();
   if (!token) {
     clearSession();
     throw new ApiError("unauthorized");
   }
-  const response = await send(path, { method: "GET" }, token);
+  const response = await send(path, init, token);
   // A late answer to an old token must not end a newer session.
   if (response.status === 401 && getToken() === token) clearSession();
   return read<T>(response);
+}
+
+export function getPrivate<T>(path: string): Promise<T> {
+  return callPrivate<T>(path, { method: "GET" });
+}
+
+export function postPrivate<T>(path: string, body?: unknown): Promise<T> {
+  return callPrivate<T>(path, { method: "POST", body: JSON.stringify(body) });
+}
+
+export function patchPrivate<T>(path: string, body: unknown): Promise<T> {
+  return callPrivate<T>(path, { method: "PATCH", body: JSON.stringify(body) });
 }

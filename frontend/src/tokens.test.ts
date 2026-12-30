@@ -1,0 +1,63 @@
+import { readFileSync } from "node:fs";
+import { expect, it } from "vitest";
+
+const tokens = new Map(
+  Array.from(
+    readFileSync("src/tokens.css", "utf8").matchAll(/--([\w-]+):\s*(#[0-9a-f]{6});/g),
+    ([, name = "", value = ""]) => [name, value] as const,
+  ),
+);
+
+function luminance(token: string): number {
+  const hex = tokens.get(token);
+  if (!hex) throw new Error(`No color token --${token}`);
+  const [red = 0, green = 0, blue = 0] = [1, 3, 5]
+    .map((start) => parseInt(hex.slice(start, start + 2), 16) / 255)
+    .map((part) => (part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
+function contrast(one: string, other: string): number {
+  const [dark = 0, light = 0] = [luminance(one), luminance(other)].sort((a, b) => a - b);
+  return (light + 0.05) / (dark + 0.05);
+}
+
+it.each([
+  ["color-text", "color-page"],
+  ["color-text", "color-surface"],
+  ["color-text-muted", "color-page"],
+  ["color-text-muted", "color-surface"],
+  ["color-primary", "color-page"],
+  ["color-primary", "color-surface"],
+  ["color-danger", "color-page"],
+  ["color-danger", "color-surface"],
+  ["color-success", "color-page"],
+  ["color-success", "color-surface"],
+  ["color-on-primary", "color-primary"],
+  ["color-on-primary", "color-primary-hover"],
+  ["color-on-tile", "color-tile-clients"],
+  ["color-on-tile", "color-tile-agenda"],
+  ["color-on-tile", "color-tile-payments"],
+  ["color-on-badge", "color-badge"],
+  ["color-on-chip-paid", "color-chip-paid"],
+  ["color-on-chip-partial", "color-chip-partial"],
+  ["color-on-chip-unpaid", "color-chip-unpaid"],
+  ["color-on-chip-archived", "color-chip-archived"],
+])("%s is readable on %s", (text, background) => {
+  expect(contrast(text, background)).toBeGreaterThanOrEqual(4.5);
+});
+
+it("keeps every color in the tokens file", () => {
+  const css = readFileSync("src/styles.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+
+  expect(css.match(/#[0-9a-f]{3,8}\b|\b(rgb|hsl|oklch)a?\(|:\s*(white|black)\b/gi)).toBeNull();
+});
+
+it("only uses tokens that exist", () => {
+  const css = readFileSync("src/styles.css", "utf8");
+  const declared = readFileSync("src/tokens.css", "utf8");
+
+  for (const [, name = ""] of css.matchAll(/var\(--([\w-]+)\)/g)) {
+    expect(declared).toContain(`--${name}:`);
+  }
+});

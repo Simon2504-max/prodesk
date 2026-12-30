@@ -10,12 +10,12 @@ const EMAIL = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
 export type Problem = keyof Dictionary["validation"] | null;
 
 /** Count characters as the API does: an emoji is one, although its JavaScript length is 2. */
-function count(value: string): number {
+export function countCharacters(value: string): number {
   return Array.from(value).length;
 }
 
 export function checkAccountName(value: string): Problem {
-  const length = count(value.trim());
+  const length = countCharacters(value.trim());
   if (length === 0) return "accountNameRequired";
   return length > ACCOUNT_NAME_MAX ? "accountNameTooLong" : null;
 }
@@ -25,12 +25,12 @@ export function checkEmail(value: string): Problem {
 }
 
 export function checkNewPassword(value: string): Problem {
-  if (count(value) < PASSWORD_MIN) return "passwordTooShort";
+  if (countCharacters(value) < PASSWORD_MIN) return "passwordTooShort";
   return checkPassword(value);
 }
 
 /** At login a short password is simply a wrong password. */
 export function checkPassword(value: string): Problem {
   if (value === "") return "passwordRequired";
-  return count(value) > PASSWORD_MAX ? "passwordTooLong" : null;
+  return countCharacters(value) > PASSWORD_MAX ? "passwordTooLong" : null;
 }

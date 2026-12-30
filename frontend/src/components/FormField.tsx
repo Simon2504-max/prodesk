@@ -1,25 +1,35 @@
-import { type InputHTMLAttributes, useId } from "react";
+import { type InputHTMLAttributes, type TextareaHTMLAttributes, useId } from "react";
 
-interface Props extends InputHTMLAttributes<HTMLInputElement> {
+interface Texts {
   label: string;
   hint?: string;
   error?: string | false | null;
 }
 
-export function FormField({ label, hint, error, ...input }: Props) {
+type Props = Texts &
+  (
+    | ({ multiline?: false } & InputHTMLAttributes<HTMLInputElement>)
+    | ({ multiline: true } & TextareaHTMLAttributes<HTMLTextAreaElement>)
+  );
+
+export function FormField({ label, hint, error, multiline, ...control }: Props) {
   const id = useId();
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
-  const describedBy = [hint && hintId, error && errorId].filter(Boolean).join(" ");
+  const linked = {
+    id,
+    "aria-invalid": error ? true : undefined,
+    "aria-describedby": [hint && hintId, error && errorId].filter(Boolean).join(" ") || undefined,
+  };
+
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
-      <input
-        {...input}
-        id={id}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy || undefined}
-      />
+      {multiline ? (
+        <textarea {...(control as TextareaHTMLAttributes<HTMLTextAreaElement>)} {...linked} />
+      ) : (
+        <input {...(control as InputHTMLAttributes<HTMLInputElement>)} {...linked} />
+      )}
       {hint && (
         <p id={hintId} className="hint">
           {hint}

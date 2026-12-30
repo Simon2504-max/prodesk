@@ -57,5 +57,26 @@ function resource<Values, Item extends RecordBase & Values>(
   };
 }
 
+/** Read page after page until one is not full. */
+export async function allPages<Item extends { id: string }>(
+  pageSize: number,
+  read: (offset: number) => Promise<Item[]>,
+): Promise<Item[]> {
+  // A record added meanwhile shifts the pages, and could come back a second time.
+  const found = new Map<string, Item>();
+  for (let offset = 0; ; offset += pageSize) {
+    const page = await read(offset);
+    for (const item of page) found.set(item.id, item);
+    if (page.length < pageSize) return [...found.values()];
+  }
+}
+
+/** Every record that is not archived, to choose one in a form. */
+export function listActive<Values, Item extends RecordBase & Values>({
+  list,
+}: Resource<Values, Item>): Promise<Item[]> {
+  return allPages(PAGE_SIZE, (offset) => list({ includeArchived: false, offset }));
+}
+
 export const clients = resource<ClientValues, Client>("/clients");
 export const services = resource<ServiceValues, Service>("/services");

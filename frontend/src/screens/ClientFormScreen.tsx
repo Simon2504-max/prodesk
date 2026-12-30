@@ -77,7 +77,7 @@ function ClientForm({ client }: { client: Client | null }) {
         onChange={(event) => setEmail(event.target.value)}
       />
       <FormField
-        multiline
+        kind="multiline"
         label={strings.fields.note}
         hint={strings.clients.noteHint}
         error={checked && problems.note && strings.validation[problems.note]}

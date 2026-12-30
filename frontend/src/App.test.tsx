@@ -5,6 +5,7 @@ import { getToken, startSession } from "./auth/session";
 import { he } from "./i18n/he";
 import { address, openApp, openLoggedIn } from "./test/app";
 import { session } from "./test/appointments";
+import { charge } from "./test/charges";
 import { fakeApi, fakeToken, json, ME } from "./test/fakes";
 
 const RAW = "raw server text";
@@ -63,7 +64,7 @@ it("logs in and shows the account name and the navigation", async () => {
     he.shell.clients,
     he.shell.services,
     he.shell.agenda,
-    `${he.shell.payments} ${he.shell.comingSoon}`,
+    he.shell.payments,
   ]);
   for (const [url] of fake.mock.calls) expect(url).not.toContain(PASSWORD);
 });
@@ -77,12 +78,15 @@ it("sends a logged-in user from login to the application", async () => {
   expect(address()).toBe("/");
 });
 
-it("opens a section", async () => {
-  const { user } = openLoggedIn("/", { "GET /appointments": () => json(200, []) });
+it.each([
+  [he.shell.agenda, "GET /appointments"],
+  [he.shell.payments, "GET /balances"],
+])("opens the section %s", async (name, call) => {
+  const { user } = openLoggedIn("/", { [call]: () => json(200, []) });
 
-  await user.click(navigation().getByRole("link", { name: new RegExp(he.shell.agenda) }));
+  await user.click(navigation().getByRole("link", { name }));
 
-  expect(await screen.findByRole("heading", { name: he.shell.agenda })).toBeVisible();
+  expect(await screen.findByRole("heading", { name })).toBeVisible();
 });
 
 const RECORD = { id: "x1", name: "Demo record", archived_at: null };
@@ -94,6 +98,9 @@ const records = {
   "GET /services/x1": () => json(200, { ...RECORD, default_price_agorot: 15_000 }),
   "GET /appointments": () => json(200, []),
   "GET /appointments/a1": () => json(200, session()),
+  "GET /balances": () => json(200, []),
+  "GET /charges": () => json(200, []),
+  "GET /charges/h1": () => json(200, charge({ client_id: "x1" })),
 };
 
 it.each([
@@ -109,6 +116,10 @@ it.each([
   ["/agenda/a1", "Demo session"],
   ["/agenda/a1/edit", he.agenda.edit],
   ["/payments", he.shell.payments],
+  ["/payments/clients/x1", `${he.payments.chargesOf} Demo record`],
+  ["/payments/new", he.payments.addCharge],
+  ["/payments/charges/h1", "Demo charge"],
+  ["/payments/charges/h1/edit", he.payments.editCharge],
 ])("puts the home link first in the navigation on %s", async (path, title) => {
   openLoggedIn(path, records);
   expect(await screen.findByRole("heading", { level: 1, name: title })).toBeVisible();

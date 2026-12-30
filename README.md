@@ -56,9 +56,10 @@ npm run dev
 ```
 Open http://localhost:5173 (not `127.0.0.1`: the API allows this exact address).
 
-Screens: home, clients and services (list, create, edit, archive and restore), and the agenda
-(week view, sessions, attendance). Payments are marked "coming soon". The home link comes first in the navigation of every screen
-after login. Prices are typed in shekels and sent as whole agorot.
+Screens: home, clients and services (list, create, edit, archive and restore), the agenda
+(week view, sessions, attendance), and payments (who owes what, charges, payments received). The
+home link comes first in the navigation of every screen after login. Prices are typed in shekels
+and sent as whole agorot.
 After an update, rebuild the API (`docker compose build api`, then `docker compose up -d --wait`):
 with an older API, the browser refuses to save edits or to remove an attendee.
 
@@ -67,6 +68,12 @@ and read in Israel time, whatever the time zone of the computer, and sent in UTC
 next day" for a session that ends after midnight. A time that does not exist, when summer time
 starts, is refused. When an hour repeats, at the start of winter time, its first occurrence is
 used. The browser decides how the date and time fields look (24 hours or AM/PM).
+
+The payments screen shows one card per client with a charge, the most overdue first. A client with
+anything overdue is shown as late, even after paying a part. Voiding a charge or a payment cannot be
+undone, so the screen asks first; a charge can be voided once its payments are void. A payment is
+dated today in Israel at the latest. If the connection is lost while a payment is being sent, it may
+have been recorded: check the list of payments before trying again.
 
 If Windows Smart App Control blocks the tools, run them in a container instead, from the
 repository root:

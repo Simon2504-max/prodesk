@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { formatShekels, parseShekels, plainShekels } from "./money";
+import { formatShekels, parseShekels, plainShekels, sumAgorot } from "./money";
 
 it.each([
   [0, "0.00 ₪"],
@@ -18,6 +18,14 @@ it.each([
 
 it.each([-1, 75.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])("refuses %d", (value) => {
   expect(() => formatShekels(value)).toThrow(RangeError);
+});
+
+it("adds amounts as integers", () => {
+  expect(sumAgorot([])).toBe(0);
+  // 0.1 + 0.2 is not 0.3 in floating point: 10 + 20 agorot is exactly 30.
+  expect(formatShekels(sumAgorot([10, 20]))).toBe("0.30 ₪");
+  expect(sumAgorot([10_000_000, 1, 7_499])).toBe(10_007_500);
+  expect(() => sumAgorot([0.5])).toThrow(RangeError);
 });
 
 it.each([

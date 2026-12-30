@@ -3,9 +3,9 @@ import { AgendaIcon, ClientsIcon, PaymentsIcon } from "../components/icons";
 import { useStrings } from "../i18n";
 
 const TILES = [
-  { section: "clients", Icon: ClientsIcon, ready: true },
-  { section: "agenda", Icon: AgendaIcon, ready: true },
-  { section: "payments", Icon: PaymentsIcon, ready: false },
+  { section: "clients", Icon: ClientsIcon },
+  { section: "agenda", Icon: AgendaIcon },
+  { section: "payments", Icon: PaymentsIcon },
 ] as const;
 
 export function HomeScreen() {
@@ -14,13 +14,12 @@ export function HomeScreen() {
     <>
       <h1>{shell.welcome}</h1>
       <ul className="tiles">
-        {TILES.map(({ section, Icon, ready }) => (
+        {TILES.map(({ section, Icon }) => (
           <li key={section}>
             <Link to={`/${section}`} className={`tile tile-${section}`}>
               <Icon />
               <p className="tile-title">{shell[section]}</p>
               <p>{home[section]}</p>
-              {!ready && <p className="badge">{shell.comingSoon}</p>}
             </Link>
           </li>
         ))}

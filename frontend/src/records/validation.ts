@@ -4,7 +4,7 @@ import { parseShekels } from "../format/money";
 // These limits mirror the API (backend/app/schemas.py), which stays the authority.
 const NAME_MAX = 100;
 const NOTE_MAX = 500;
-const PRICE_MAX_AGOROT = 10_000_000;
+export const PRICE_MAX_AGOROT = 10_000_000;
 const PHONE = /^[0-9 +\-()]{1,30}$/;
 
 export function checkName(value: string): Problem {

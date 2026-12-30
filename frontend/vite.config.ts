@@ -13,6 +13,8 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
+    // Far from Israel: code that uses the time zone of the computer fails the tests.
+    env: { TZ: "America/New_York" },
     setupFiles: "src/test/setup.ts",
     restoreMocks: true,
     unstubGlobals: true,

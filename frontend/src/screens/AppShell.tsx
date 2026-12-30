@@ -11,6 +11,7 @@ export function AppShell() {
 
   const sections = [
     { to: "/clients", label: strings.shell.clients, ready: true },
+    { to: "/services", label: strings.shell.services, ready: true },
     { to: "/agenda", label: strings.shell.agenda, ready: false },
     { to: "/payments", label: strings.shell.payments, ready: false },
   ];

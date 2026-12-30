@@ -25,7 +25,7 @@ async function fillRegister(user: UserEvent, password = PASSWORD) {
   await user.type(field(he.fields.password), password);
 }
 
-it.each(["/", "/clients", "/agenda", "/payments", "/unknown"])(
+it.each(["/", "/clients", "/services/new", "/agenda", "/payments", "/unknown"])(
   "sends a visitor from %s to login",
   (path) => {
     openApp(path);
@@ -47,6 +47,7 @@ it("logs in and shows the account name and the navigation", async () => {
   const links = navigation().getAllByRole("link");
   expect(links.map((link) => link.textContent.trim())).toEqual([
     he.shell.clients,
+    he.shell.services,
     `${he.shell.agenda} ${he.shell.comingSoon}`,
     `${he.shell.payments} ${he.shell.comingSoon}`,
   ]);

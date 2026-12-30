@@ -7,7 +7,7 @@ locks the charge first, so that concurrent requests can never exceed its amount.
 import logging
 import uuid
 from collections.abc import Sequence
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -98,6 +98,18 @@ def _paid_agorot(db: Session, account_id: uuid.UUID, charge_id: uuid.UUID) -> in
     return db.scalar(computed.select(computed.paid).where(Charge.id == charge_id))
 
 
+def _set_void(db: Session, record: Charge | Payment) -> None:
+    """Repeating the call keeps the first date. The record must be locked."""
+    if record.status == "void":
+        return
+    now = utc_now()
+    record.status = "void"
+    record.voided_at = now
+    record.updated_at = now
+    db.commit()
+    logger.info("Voided %s %s", type(record).__name__, record.id)
+
+
 def create(db: Session, account_id: uuid.UUID, values: dict[str, Any]) -> Row:
     _check_period(values["period_start"], values["period_end"])
     client = records.get(db, Client, account_id, values["client_id"])
@@ -179,15 +191,40 @@ def update(
 
 
 def void(db: Session, account_id: uuid.UUID, charge_id: uuid.UUID) -> Row:
-    """Repeating the call keeps the first date."""
     charge = records.get(db, Charge, account_id, charge_id, lock=True)
-    if charge.status != "void":
-        if _paid_agorot(db, account_id, charge_id) > 0:
-            raise RuleConflict(f"Charge {charge_id} has active payments")
-        now = utc_now()
-        charge.status = "void"
-        charge.voided_at = now
-        charge.updated_at = now
-        db.commit()
-        logger.info("Voided Charge %s", charge_id)
+    if _paid_agorot(db, account_id, charge_id) > 0:
+        raise RuleConflict(f"Charge {charge_id} has active payments")
+    _set_void(db, charge)
     return get(db, account_id, charge_id)
+
+
+def list_payments(
+    db: Session, account_id: uuid.UUID, charge_id: uuid.UUID
+) -> Sequence[Payment]:
+    """Active and void, newest first."""
+    query = (
+        select(Payment)
+        .where(Payment.account_id == account_id, Payment.charge_id == charge_id)
+        .order_by(Payment.paid_on.desc(), Payment.created_at.desc(), Payment.id)
+    )
+    return db.scalars(query).all()
+
+
+def add_payment(
+    db: Session, account_id: uuid.UUID, charge_id: uuid.UUID, values: dict[str, Any]
+) -> Payment:
+    # One day of tolerance: somewhere, it is already tomorrow.
+    if values["paid_on"] > utc_now().date() + timedelta(days=1):
+        raise InvalidValue("paid_on", "date_in_future")
+    charge = _get_for_change(db, account_id, charge_id)
+    paid = _paid_agorot(db, account_id, charge_id)
+    if paid + values["amount_agorot"] > charge.amount_agorot:
+        raise RuleConflict(f"Payment above the remaining amount of Charge {charge_id}")
+    return records.create(db, Payment, account_id, values | {"charge_id": charge_id})
+
+
+def void_payment(db: Session, account_id: uuid.UUID, payment_id: uuid.UUID) -> Payment:
+    # The charge does not need a lock: this can only lower what is paid.
+    payment = records.get(db, Payment, account_id, payment_id, lock=True)
+    _set_void(db, payment)
+    return payment

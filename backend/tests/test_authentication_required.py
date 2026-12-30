@@ -40,6 +40,8 @@ def test_business_routes_are_covered() -> None:
         "/charges",
         "/charges/{charge_id}",
         "/charges/{charge_id}/void",
+        "/charges/{charge_id}/payments",
+        "/payments/{payment_id}/void",
     }
 
 

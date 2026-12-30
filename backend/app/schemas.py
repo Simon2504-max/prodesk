@@ -51,6 +51,18 @@ Description = Annotated[
         strip_whitespace=True, min_length=1, max_length=200, pattern=r"^[^\x00]+$"
     ),
 ]
+PaymentMethod = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=30, pattern=r"^[^\x00]+$"
+    ),
+]
+PaymentNote = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=200, pattern=r"^[^\x00]+$"
+    ),
+]
 # Strict: 10.0, "100" and true are refused rather than converted.
 PriceAgorot = Annotated[int, Field(strict=True, ge=0, le=10_000_000)]
 AmountAgorot = Annotated[int, Field(strict=True, ge=1, le=10_000_000)]
@@ -311,3 +323,29 @@ class ChargeOut(BaseModel):
     voided_at: datetime | None
     created_at: datetime
     updated_at: datetime
+
+
+class PaymentCreate(RequestModel):
+    amount_agorot: AmountAgorot
+    paid_on: IsoDate
+    method: PaymentMethod | None = None
+    note: PaymentNote | None = None
+
+
+class PaymentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    charge_id: uuid.UUID
+    amount_agorot: int
+    paid_on: date
+    method: str | None
+    note: str | None
+    status: Literal["active", "void"]
+    voided_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ChargeDetail(ChargeOut):
+    payments: list[PaymentOut]

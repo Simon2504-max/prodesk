@@ -48,7 +48,11 @@ export const he = {
     payments: "תשלומים",
     comingSoon: "בקרוב",
     welcome: "ברוכים הבאים",
-    empty: "כאן יופיעו הלקוחות, היומן והתשלומים.",
     screenComingSoon: "המסך הזה עדיין בבנייה.",
+  },
+  home: {
+    clients: "כל הלקוחות במקום אחד",
+    agenda: "הפגישות לפי יום ושעה",
+    payments: "מי שילם ומי עוד לא",
   },
 };

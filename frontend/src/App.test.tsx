@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router";
 import { expect, it, vi } from "vitest";
@@ -28,6 +28,7 @@ function open(path: string) {
 const address = () => screen.getByTestId("address").textContent;
 const field = (label: string) => screen.getByLabelText(label);
 const button = (name: string) => screen.getByRole("button", { name });
+const navigation = () => within(screen.getByRole("navigation"));
 const loggedIn = () => json(200, { access_token: fakeToken(), token_type: "bearer" });
 
 async function fillLogin(user: ReturnType<typeof userEvent.setup>) {
@@ -60,9 +61,12 @@ it("logs in and shows the account name and the navigation", async () => {
 
   expect(await screen.findByText("Demo Studio")).toBeVisible();
   expect(address()).toBe("/");
-  const links = screen.getAllByRole("link");
-  expect(links).toHaveLength(3);
-  for (const link of links) expect(link).toHaveTextContent(he.shell.comingSoon);
+  const links = navigation().getAllByRole("link");
+  expect(links.map((link) => link.textContent.trim())).toEqual([
+    he.shell.clients,
+    `${he.shell.agenda} ${he.shell.comingSoon}`,
+    `${he.shell.payments} ${he.shell.comingSoon}`,
+  ]);
   for (const [url] of fake.mock.calls) expect(url).not.toContain(PASSWORD);
 });
 
@@ -80,7 +84,7 @@ it("opens a section", async () => {
   fakeApi({ "GET /me": () => json(200, ME) });
   const user = open("/");
 
-  await user.click(screen.getByRole("link", { name: new RegExp(he.shell.agenda) }));
+  await user.click(navigation().getByRole("link", { name: new RegExp(he.shell.agenda) }));
 
   expect(await screen.findByRole("heading", { name: he.shell.agenda })).toBeVisible();
 });

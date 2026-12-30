@@ -213,3 +213,75 @@ form .primary {
   padding-block: var(--space-5);
   padding-inline: var(--space-4);
 }
+
+.icon {
+  flex: none;
+  inline-size: 1.25em;
+  block-size: 1.25em;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  block-size: 100%;
+  min-block-size: 12rem;
+  padding: var(--space-5);
+  border-radius: var(--radius-card);
+  text-decoration: none;
+  color: var(--color-on-tile);
+  box-shadow: var(--shadow-card);
+}
+
+.tile p {
+  margin: 0;
+}
+
+.tile .icon {
+  inline-size: 3.5rem;
+  block-size: 3.5rem;
+}
+
+.tile-title {
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.tile-clients {
+  background: var(--color-tile-clients);
+}
+
+.tile-agenda {
+  background: var(--color-tile-agenda);
+}
+
+.tile-payments {
+  background: var(--color-tile-payments);
+}
+
+.tile:hover {
+  box-shadow: var(--shadow-raised);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tile {
+    transition:
+      transform 150ms ease,
+      box-shadow 150ms ease;
+  }
+
+  .tile:hover {
+    transform: translateY(-4px);
+  }
+}

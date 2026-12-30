@@ -94,9 +94,7 @@ export const he = {
     services: "שירותים",
     agenda: "יומן",
     payments: "תשלומים",
-    comingSoon: "בקרוב",
     welcome: "ברוכים הבאים",
-    screenComingSoon: "המסך הזה עדיין בבנייה.",
   },
   records: {
     save: "שמירה",

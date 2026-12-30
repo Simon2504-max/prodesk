@@ -63,7 +63,7 @@ it("logs in and shows the account name and the navigation", async () => {
     he.shell.clients,
     he.shell.services,
     he.shell.agenda,
-    `${he.shell.payments} ${he.shell.comingSoon}`,
+    he.shell.payments,
   ]);
   for (const [url] of fake.mock.calls) expect(url).not.toContain(PASSWORD);
 });
@@ -77,12 +77,15 @@ it("sends a logged-in user from login to the application", async () => {
   expect(address()).toBe("/");
 });
 
-it("opens a section", async () => {
-  const { user } = openLoggedIn("/", { "GET /appointments": () => json(200, []) });
+it.each([
+  [he.shell.agenda, "GET /appointments"],
+  [he.shell.payments, "GET /balances"],
+])("opens the section %s", async (name, call) => {
+  const { user } = openLoggedIn("/", { [call]: () => json(200, []) });
 
-  await user.click(navigation().getByRole("link", { name: new RegExp(he.shell.agenda) }));
+  await user.click(navigation().getByRole("link", { name }));
 
-  expect(await screen.findByRole("heading", { name: he.shell.agenda })).toBeVisible();
+  expect(await screen.findByRole("heading", { name })).toBeVisible();
 });
 
 const RECORD = { id: "x1", name: "Demo record", archived_at: null };
@@ -94,6 +97,7 @@ const records = {
   "GET /services/x1": () => json(200, { ...RECORD, default_price_agorot: 15_000 }),
   "GET /appointments": () => json(200, []),
   "GET /appointments/a1": () => json(200, session()),
+  "GET /balances": () => json(200, []),
 };
 
 it.each([

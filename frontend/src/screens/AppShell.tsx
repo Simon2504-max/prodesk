@@ -11,10 +11,10 @@ export function AppShell() {
   const { value: me, failure, retry } = useLoad(getMe);
 
   const sections = [
-    { to: "/clients", label: strings.shell.clients, ready: true },
-    { to: "/services", label: strings.shell.services, ready: true },
-    { to: "/agenda", label: strings.shell.agenda, ready: true },
-    { to: "/payments", label: strings.shell.payments, ready: false },
+    { to: "/clients", label: strings.shell.clients },
+    { to: "/services", label: strings.shell.services },
+    { to: "/agenda", label: strings.shell.agenda },
+    { to: "/payments", label: strings.shell.payments },
   ];
 
   return (
@@ -35,9 +35,9 @@ export function AppShell() {
           <HomeIcon />
           {strings.shell.home}
         </NavLink>
-        {sections.map(({ to, label, ready }) => (
+        {sections.map(({ to, label }) => (
           <NavLink key={to} to={to}>
-            {label} {!ready && <span className="badge">{strings.shell.comingSoon}</span>}
+            {label}
           </NavLink>
         ))}
       </nav>

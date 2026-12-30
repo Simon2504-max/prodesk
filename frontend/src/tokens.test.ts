@@ -41,7 +41,6 @@ it.each([
   ["color-on-auth", "color-auth-start"],
   ["color-on-auth", "color-auth-middle"],
   ["color-on-auth", "color-auth-end"],
-  ["color-on-badge", "color-badge"],
   ["color-on-chip-paid", "color-chip-paid"],
   ["color-on-chip-partial", "color-chip-partial"],
   ["color-on-chip-unpaid", "color-chip-unpaid"],

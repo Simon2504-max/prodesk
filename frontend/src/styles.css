@@ -611,6 +611,8 @@ h2 {
 
 .mark {
   flex: 1;
+  padding-inline: var(--space-2);
+  white-space: nowrap;
 }
 
 /* The text and the chip also tell the state: the color only repeats it. */

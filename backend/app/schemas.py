@@ -1,6 +1,6 @@
 import re
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Annotated, Any, Literal
 
 from pydantic import (
@@ -45,8 +45,15 @@ Note = Annotated[
         strip_whitespace=True, min_length=1, max_length=500, pattern=r"^[^\x00]+$"
     ),
 ]
+Description = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=200, pattern=r"^[^\x00]+$"
+    ),
+]
 # Strict: 10.0, "100" and true are refused rather than converted.
 PriceAgorot = Annotated[int, Field(strict=True, ge=0, le=10_000_000)]
+AmountAgorot = Annotated[int, Field(strict=True, ge=1, le=10_000_000)]
 
 
 def _require_iso_format(value: Any) -> Any:
@@ -67,6 +74,16 @@ def _to_utc(value: datetime) -> datetime:
 UtcDatetime = Annotated[
     AwareDatetime, BeforeValidator(_require_iso_format), AfterValidator(_to_utc)
 ]
+
+
+def _require_iso_date(value: Any) -> Any:
+    # Pydantic would also accept a number of seconds, or a datetime at midnight.
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        raise ValueError("not an ISO 8601 date")
+    return value
+
+
+IsoDate = Annotated[date, BeforeValidator(_require_iso_date)]
 
 
 class RequestModel(BaseModel):
@@ -241,3 +258,56 @@ class AttendeeOut(BaseModel):
 
 class AppointmentDetail(AppointmentOut):
     attendees: list[AttendeeOut]
+
+
+PaymentStatus = Literal["unpaid", "partial", "paid"]
+
+
+class ChargeCreate(RequestModel):
+    client_id: uuid.UUID
+    service_id: uuid.UUID | None = None
+    appointment_id: uuid.UUID | None = None
+    description: Description
+    amount_agorot: AmountAgorot
+    due_date: IsoDate | None = None
+    period_start: IsoDate | None = None
+    period_end: IsoDate | None = None
+
+
+class ChargeUpdate(UpdateModel):
+    description: Description = None
+    amount_agorot: AmountAgorot = None
+    due_date: IsoDate | None = None
+    period_start: IsoDate | None = None
+    period_end: IsoDate | None = None
+
+
+class ChargeListParams(PageLimits):
+    client_id: uuid.UUID | None = None
+    payment_status: PaymentStatus | None = None
+    overdue: bool = False
+    due_from: IsoDate | None = None
+    due_to: IsoDate | None = None
+    include_void: bool = False
+
+
+class ChargeOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    client_id: uuid.UUID
+    service_id: uuid.UUID | None
+    appointment_id: uuid.UUID | None
+    description: str
+    amount_agorot: int
+    paid_agorot: int
+    remaining_agorot: int
+    payment_status: PaymentStatus
+    overdue: bool
+    due_date: date | None
+    period_start: date | None
+    period_end: date | None
+    status: Literal["active", "void"]
+    voided_at: datetime | None
+    created_at: datetime
+    updated_at: datetime

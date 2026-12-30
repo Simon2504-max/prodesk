@@ -4,8 +4,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from app.appointments import InvalidPeriod, RuleConflict
-from app.records import RecordNotFound
+from app.records import InvalidValue, RecordNotFound, RuleConflict
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +31,7 @@ def _rule_conflict(_: Request, exc: RuleConflict) -> JSONResponse:
     return JSONResponse(status_code=409, content={"detail": "Conflict"})
 
 
-def _invalid_period(_: Request, exc: InvalidPeriod) -> JSONResponse:
+def _invalid_value(_: Request, exc: InvalidValue) -> JSONResponse:
     detail = [{"field": exc.field, "code": exc.code}]
     return JSONResponse(status_code=422, content={"detail": detail})
 
@@ -46,5 +45,5 @@ def register_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(RequestValidationError, _validation_error)
     app.add_exception_handler(RecordNotFound, _record_not_found)
     app.add_exception_handler(RuleConflict, _rule_conflict)
-    app.add_exception_handler(InvalidPeriod, _invalid_period)
+    app.add_exception_handler(InvalidValue, _invalid_value)
     app.add_exception_handler(Exception, _unexpected_error)

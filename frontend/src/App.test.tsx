@@ -1,42 +1,25 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { MemoryRouter, useLocation } from "react-router";
+import { act, screen, waitFor, within } from "@testing-library/react";
+import type { UserEvent } from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
-import { App } from "./App";
 import { getToken, startSession } from "./auth/session";
 import { he } from "./i18n/he";
+import { address, openApp } from "./test/app";
 import { fakeApi, fakeToken, json, ME } from "./test/fakes";
 
 const RAW = "raw server text";
 const PASSWORD = "demo-password-123";
 
-function Address() {
-  const { pathname, search, hash } = useLocation();
-  return <output data-testid="address">{pathname + search + hash}</output>;
-}
-
-function open(path: string) {
-  render(
-    <MemoryRouter initialEntries={[path]}>
-      <App />
-      <Address />
-    </MemoryRouter>,
-  );
-  return userEvent.setup();
-}
-
-const address = () => screen.getByTestId("address").textContent;
 const field = (label: string) => screen.getByLabelText(label);
 const button = (name: string) => screen.getByRole("button", { name });
 const navigation = () => within(screen.getByRole("navigation"));
 const loggedIn = () => json(200, { access_token: fakeToken(), token_type: "bearer" });
 
-async function fillLogin(user: ReturnType<typeof userEvent.setup>) {
+async function fillLogin(user: UserEvent) {
   await user.type(field(he.fields.email), "demo@example.com");
   await user.type(field(he.fields.password), PASSWORD);
 }
 
-async function fillRegister(user: ReturnType<typeof userEvent.setup>, password = PASSWORD) {
+async function fillRegister(user: UserEvent, password = PASSWORD) {
   await user.type(field(he.fields.accountName), "Demo Studio");
   await user.type(field(he.fields.email), "demo@example.com");
   await user.type(field(he.fields.password), password);
@@ -45,7 +28,7 @@ async function fillRegister(user: ReturnType<typeof userEvent.setup>, password =
 it.each(["/", "/clients", "/agenda", "/payments", "/unknown"])(
   "sends a visitor from %s to login",
   (path) => {
-    open(path);
+    openApp(path);
 
     expect(address()).toBe("/login");
     expect(screen.getByRole("heading", { name: he.login.title })).toBeVisible();
@@ -54,7 +37,7 @@ it.each(["/", "/clients", "/agenda", "/payments", "/unknown"])(
 
 it("logs in and shows the account name and the navigation", async () => {
   const fake = fakeApi({ "POST /auth/login": loggedIn, "GET /me": () => json(200, ME) });
-  const user = open("/login");
+  const user = openApp("/login");
 
   await fillLogin(user);
   await user.keyboard("{Enter}");
@@ -73,7 +56,7 @@ it("logs in and shows the account name and the navigation", async () => {
 it("sends a logged-in user from login to the application", async () => {
   startSession(fakeToken());
   fakeApi({ "GET /me": () => json(200, ME) });
-  open("/login");
+  openApp("/login");
 
   expect(await screen.findByText("Demo Studio")).toBeVisible();
   expect(address()).toBe("/");
@@ -82,7 +65,7 @@ it("sends a logged-in user from login to the application", async () => {
 it("opens a section", async () => {
   startSession(fakeToken());
   fakeApi({ "GET /me": () => json(200, ME) });
-  const user = open("/");
+  const user = openApp("/");
 
   await user.click(navigation().getByRole("link", { name: new RegExp(he.shell.agenda) }));
 
@@ -92,7 +75,7 @@ it("opens a section", async () => {
 it("clears the token on logout", async () => {
   startSession(fakeToken());
   fakeApi({ "GET /me": () => json(200, ME) });
-  const user = open("/");
+  const user = openApp("/");
   await screen.findByText("Demo Studio");
 
   await user.click(button(he.shell.logout));
@@ -108,7 +91,7 @@ it("returns to login when the token expires while the page is open", async () =>
   try {
     startSession(fakeToken(60));
     fakeApi({ "GET /me": () => json(200, ME) });
-    open("/");
+    openApp("/");
     await act(() => vi.advanceTimersByTimeAsync(59_000));
     expect(address()).toBe("/");
 
@@ -123,7 +106,7 @@ it("returns to login when the token expires while the page is open", async () =>
 it("returns to login when the API refuses the token", async () => {
   startSession(fakeToken());
   fakeApi({ "GET /me": () => json(401, { detail: RAW }) });
-  open("/");
+  openApp("/");
 
   await waitFor(() => expect(address()).toBe("/login"));
   expect(getToken()).toBeNull();
@@ -134,7 +117,7 @@ it("offers to retry when the account cannot be loaded", async () => {
   startSession(fakeToken());
   let broken = true;
   fakeApi({ "GET /me": () => (broken ? json(500, { detail: RAW }) : json(200, ME)) });
-  const user = open("/");
+  const user = openApp("/");
 
   await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(he.errors.server));
   expect(document.body).not.toHaveTextContent(RAW);
@@ -147,7 +130,7 @@ it("offers to retry when the account cannot be loaded", async () => {
 
 it("announces a failed login and keeps the user on the form", async () => {
   fakeApi({ "POST /auth/login": () => json(401, { detail: RAW }) });
-  const user = open("/login");
+  const user = openApp("/login");
 
   await fillLogin(user);
   await user.click(button(he.login.submit));
@@ -165,7 +148,7 @@ it("disables the button while sending", async () => {
   const fake = fakeApi({
     "POST /auth/login": () => new Promise<Response>((resolve) => (answer = resolve)),
   });
-  const user = open("/login");
+  const user = openApp("/login");
 
   await fillLogin(user);
   await user.keyboard("{Enter}");
@@ -179,7 +162,7 @@ it("disables the button while sending", async () => {
 
 it("shows field errors in Hebrew, linked to the fields, without calling the API", async () => {
   const fake = fakeApi({});
-  const user = open("/register");
+  const user = openApp("/register");
 
   await user.click(button(he.register.submit));
 
@@ -196,7 +179,7 @@ it("shows field errors in Hebrew, linked to the fields, without calling the API"
 
 it("registers, then opens login with the email filled in and out of the address", async () => {
   fakeApi({ "POST /auth/register": () => json(201, ME) });
-  const user = open("/register");
+  const user = openApp("/register");
 
   await fillRegister(user);
   await user.click(button(he.register.submit));
@@ -213,7 +196,7 @@ it.each([
   [500, he.errors.server],
 ])("shows a generic message when registering answers %i", async (status, message) => {
   fakeApi({ "POST /auth/register": () => json(status, { detail: RAW }) });
-  const user = open("/register");
+  const user = openApp("/register");
 
   await fillRegister(user);
   await user.click(button(he.register.submit));
@@ -224,7 +207,7 @@ it.each([
 
 it("explains a network error", async () => {
   vi.stubGlobal("fetch", () => Promise.reject(new TypeError(RAW)));
-  const user = open("/login");
+  const user = openApp("/login");
 
   await fillLogin(user);
   await user.click(button(he.login.submit));

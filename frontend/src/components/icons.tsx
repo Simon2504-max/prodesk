@@ -50,3 +50,20 @@ export function PaymentsIcon() {
     </Icon>
   );
 }
+
+export function ArchivedIcon() {
+  return (
+    <Icon>
+      <rect x="3" y="4" width="18" height="5" rx="1.5" />
+      <path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4" />
+    </Icon>
+  );
+}
+
+export function AddIcon() {
+  return (
+    <Icon>
+      <path d="M12 5v14M5 12h14" />
+    </Icon>
+  );
+}

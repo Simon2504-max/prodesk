@@ -23,14 +23,15 @@ export function json(status: number, body: unknown): Response {
   });
 }
 
-type Handler = () => Response | Promise<Response>;
+type Handler = (url: URL) => Response | Promise<Response>;
 
 /** Fake the API: one handler per "METHOD /path". Anything else fails the call. */
 export function fakeApi(handlers: Record<string, Handler>) {
   const fake = vi.fn(async (input: string, init: RequestInit = {}) => {
-    const handler = handlers[`${init.method} ${new URL(input).pathname}`];
+    const url = new URL(input);
+    const handler = handlers[`${init.method} ${url.pathname}`];
     if (!handler) throw new Error(`No fake for ${init.method} ${input}`);
-    return handler();
+    return handler(url);
   });
   vi.stubGlobal("fetch", fake);
   return fake;

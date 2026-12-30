@@ -35,6 +35,18 @@ it.each(["/", "/clients", "/services/new", "/agenda", "/payments", "/unknown"])(
   },
 );
 
+it.each([
+  ["/login", he.login.title],
+  ["/register", he.register.title],
+])("welcomes a visitor on %s", (path, title) => {
+  openApp(path);
+
+  const main = within(screen.getByRole("main"));
+  expect(main.getByText(he.auth.welcome)).toBeVisible();
+  expect(main.getByText(he.appName)).toBeVisible();
+  expect(main.getByRole("heading", { level: 1 })).toHaveTextContent(title);
+});
+
 it("logs in and shows the account name and the navigation", async () => {
   const fake = fakeApi({ "POST /auth/login": loggedIn, "GET /me": () => json(200, ME) });
   const user = openApp("/login");

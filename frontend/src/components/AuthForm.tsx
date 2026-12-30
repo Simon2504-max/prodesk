@@ -11,11 +11,14 @@ interface Props extends ValidatedFormProps {
 export function AuthForm({ title, footer, ...form }: Props) {
   const strings = useStrings();
   return (
-    <main className="auth">
-      <p className="brand">{strings.appName}</p>
-      <h1>{title}</h1>
-      <ValidatedForm {...form} />
-      <p>{footer}</p>
+    <main className="auth-page">
+      <p className="auth-welcome">{strings.auth.welcome}</p>
+      <div className="auth">
+        <p className="brand">{strings.appName}</p>
+        <h1>{title}</h1>
+        <ValidatedForm {...form} />
+        <p>{footer}</p>
+      </div>
     </main>
   );
 }

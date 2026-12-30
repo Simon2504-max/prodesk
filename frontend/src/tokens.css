@@ -25,6 +25,12 @@
   --color-badge: #ffffff;
   --color-on-badge: #1f2937;
 
+  /* The gradient behind the login and register card. */
+  --color-auth-start: #4338ca;
+  --color-auth-middle: #6d28d9;
+  --color-auth-end: #a21caf;
+  --color-on-auth: #ffffff;
+
   --color-chip-paid: #dcfce7;
   --color-on-chip-paid: #14532d;
   --color-chip-partial: #fef3c7;

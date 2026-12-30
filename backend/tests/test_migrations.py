@@ -1,5 +1,5 @@
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from alembic import command
@@ -11,7 +11,9 @@ from app.models import (
     Account,
     Appointment,
     AppointmentAttendee,
+    Charge,
     Client,
+    Payment,
     Service,
     User,
 )
@@ -46,6 +48,28 @@ def add_appointment(db: Session, account_id: uuid.UUID, **values: object) -> uui
     return appointment.id
 
 
+def add_charge(db: Session, account_id: uuid.UUID, **values: object) -> uuid.UUID:
+    if "client_id" not in values:
+        values["client_id"] = add_record(db, Client, account_id)
+    defaults = {"description": "Demo", "amount_agorot": 15_000}
+    charge = Charge(account_id=account_id, **STAMPS, **(defaults | values))
+    db.add(charge)
+    db.flush()
+    return charge.id
+
+
+def add_payment(
+    db: Session, account_id: uuid.UUID, charge_id: uuid.UUID, **values: object
+) -> uuid.UUID:
+    defaults = {"amount_agorot": 7_500, "paid_on": date(2026, 1, 10)}
+    payment = Payment(
+        account_id=account_id, charge_id=charge_id, **STAMPS, **(defaults | values)
+    )
+    db.add(payment)
+    db.flush()
+    return payment.id
+
+
 def test_models_and_migrations_match(connection: Connection) -> None:
     # Raises if autogenerate would produce a new migration.
     command.check(alembic_config(connection))
@@ -64,6 +88,8 @@ def test_migrations_can_be_reverted_and_applied_again(connection: Connection) ->
         "services",
         "appointments",
         "appointment_attendees",
+        "charges",
+        "payments",
     } <= set(inspect(connection).get_table_names())
 
 
@@ -92,6 +118,50 @@ def test_appointments_migration_keeps_existing_records(
 
     command.upgrade(alembic_config(connection), "0003")
     assert existing() == before
+
+
+def test_charges_migration_keeps_existing_records(
+    connection: Connection, db: Session
+) -> None:
+    account_id = add_account(db)
+    client_id = add_record(db, Client, account_id)
+    service_id = add_record(db, Service, account_id)
+    appointment_id = add_appointment(db, account_id, service_id=service_id)
+    db.add(
+        AppointmentAttendee(
+            appointment_id=appointment_id,
+            client_id=client_id,
+            account_id=account_id,
+            **STAMPS,
+        )
+    )
+    charge_id = add_charge(
+        db,
+        account_id,
+        client_id=client_id,
+        service_id=service_id,
+        appointment_id=appointment_id,
+    )
+    add_payment(db, account_id, charge_id)
+    db.commit()
+
+    def existing() -> list[tuple]:
+        return [
+            tuple(row)
+            for table in ("clients", "services", "appointments", "appointment_attendees")
+            for row in connection.execute(text(f"SELECT * FROM {table}"))
+        ]
+
+    before = existing()
+    assert len(before) == 4
+
+    command.downgrade(alembic_config(connection), "0003")
+    assert {"charges", "payments"}.isdisjoint(inspect(connection).get_table_names())
+    assert existing() == before
+
+    command.upgrade(alembic_config(connection), "0004")
+    assert existing() == before
+    assert connection.scalar(text("SELECT count(*) FROM charges")) == 0
 
 
 def test_database_refuses_an_email_that_is_not_lowercase(db: Session) -> None:
@@ -195,3 +265,66 @@ def test_database_refuses_an_attendee_across_accounts(
 
     with pytest.raises(IntegrityError, match=constraint):
         db.flush()
+
+
+VOIDABLE_CASES = [
+    ({"amount_agorot": 0}, "amount_range"),
+    ({"amount_agorot": 10_000_001}, "amount_range"),
+    ({"status": "done"}, "status_valid"),
+    ({"status": "void"}, "voided_at_matches_status"),
+    ({"voided_at": NOW}, "voided_at_matches_status"),
+]
+DAY_1, DAY_2 = date(2026, 1, 1), date(2026, 1, 2)
+
+
+@pytest.mark.parametrize(
+    ("values", "constraint"),
+    [
+        *VOIDABLE_CASES,
+        ({"period_start": DAY_1}, "period_complete"),
+        ({"period_end": DAY_1}, "period_complete"),
+        ({"period_start": DAY_2, "period_end": DAY_1}, "period_order"),
+    ],
+)
+def test_database_refuses_invalid_charges(
+    db: Session, values: dict, constraint: str
+) -> None:
+    account_id = add_account(db)
+
+    with pytest.raises(IntegrityError, match=f"ck_charges_{constraint}"):
+        add_charge(db, account_id, **values)
+
+
+@pytest.mark.parametrize(("values", "constraint"), VOIDABLE_CASES)
+def test_database_refuses_invalid_payments(
+    db: Session, values: dict, constraint: str
+) -> None:
+    account_id = add_account(db)
+    charge_id = add_charge(db, account_id)
+
+    with pytest.raises(IntegrityError, match=f"ck_payments_{constraint}"):
+        add_payment(db, account_id, charge_id, **values)
+
+
+@pytest.mark.parametrize("target", ["client", "service", "appointment"])
+def test_database_refuses_a_charge_across_accounts(db: Session, target: str) -> None:
+    a, b = add_account(db), add_account(db)
+    links = {
+        "client": lambda: add_record(db, Client, b),
+        "service": lambda: add_record(db, Service, b),
+        "appointment": lambda: add_appointment(db, b),
+    }
+    link = {f"{target}_id": links[target]()}
+    add_charge(db, b, **link)
+
+    with pytest.raises(IntegrityError, match=f"fk_charges_{target}_id_{target}s"):
+        add_charge(db, a, **link)
+
+
+def test_database_refuses_a_payment_across_accounts(db: Session) -> None:
+    a, b = add_account(db), add_account(db)
+    charge_id = add_charge(db, b)
+    add_payment(db, b, charge_id)
+
+    with pytest.raises(IntegrityError, match="fk_payments_charge_id_charges"):
+        add_payment(db, a, charge_id)

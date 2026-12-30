@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import (
     CheckConstraint,
@@ -166,3 +166,78 @@ class AppointmentAttendee(Base):
     @property
     def client_name(self) -> str:
         return self.client.name
+
+
+class VoidableRecord(AccountRecord):
+    """An amount of money, in agorot. A mistake is voided, never deleted."""
+
+    __abstract__ = True
+
+    # Without its own index: every index of these tables already starts with the account.
+    account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("accounts.id"))
+    amount_agorot: Mapped[int]
+    status: Mapped[str] = mapped_column(String(20), default="active")
+    voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+def _voidable_checks() -> tuple[CheckConstraint, ...]:
+    return (
+        CheckConstraint("amount_agorot BETWEEN 1 AND 10000000", name="amount_range"),
+        CheckConstraint("status IN ('active', 'void')", name="status_valid"),
+        CheckConstraint(
+            "(status = 'void') = (voided_at IS NOT NULL)",
+            name="voided_at_matches_status",
+        ),
+    )
+
+
+class Charge(VoidableRecord):
+    """What a client owes, whatever the billing model."""
+
+    __tablename__ = "charges"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["client_id", "account_id"], ["clients.id", "clients.account_id"]
+        ),
+        ForeignKeyConstraint(
+            ["service_id", "account_id"], ["services.id", "services.account_id"]
+        ),
+        ForeignKeyConstraint(
+            ["appointment_id", "account_id"],
+            ["appointments.id", "appointments.account_id"],
+        ),
+        UniqueConstraint("id", "account_id"),
+        *_voidable_checks(),
+        CheckConstraint(
+            "(period_start IS NULL) = (period_end IS NULL)", name="period_complete"
+        ),
+        CheckConstraint("period_end >= period_start", name="period_order"),
+        Index("ix_charges_account_id_due_date", "account_id", "due_date"),
+        Index("ix_charges_account_id_client_id", "account_id", "client_id"),
+    )
+
+    client_id: Mapped[uuid.UUID]
+    service_id: Mapped[uuid.UUID | None]
+    appointment_id: Mapped[uuid.UUID | None]
+    description: Mapped[str] = mapped_column(String(200))
+    due_date: Mapped[date | None]
+    period_start: Mapped[date | None]
+    period_end: Mapped[date | None]
+
+
+class Payment(VoidableRecord):
+    """Money the professional says was received. Nothing is processed here."""
+
+    __tablename__ = "payments"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["charge_id", "account_id"], ["charges.id", "charges.account_id"]
+        ),
+        *_voidable_checks(),
+        Index("ix_payments_account_id_charge_id", "account_id", "charge_id"),
+    )
+
+    charge_id: Mapped[uuid.UUID]
+    paid_on: Mapped[date]
+    method: Mapped[str | None] = mapped_column(String(30))
+    note: Mapped[str | None] = mapped_column(String(200))

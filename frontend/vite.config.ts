@@ -1,0 +1,20 @@
+import react from "@vitejs/plugin-react";
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  plugins: [react()],
+  server: {
+    // Never set `host` here: the dev server must stay reachable from this computer only.
+    port: 5173,
+    // The API allows one exact origin, so another port would not work.
+    strictPort: true,
+    // Docker on Windows does not forward file change events.
+    watch: { usePolling: process.env.WATCH_POLLING === "true" },
+  },
+  test: {
+    environment: "jsdom",
+    setupFiles: "src/test/setup.ts",
+    restoreMocks: true,
+    unstubGlobals: true,
+  },
+});

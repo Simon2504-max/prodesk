@@ -1,0 +1,141 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, "Segoe UI", Arial, sans-serif;
+  line-height: 1.5;
+  color: #1c2430;
+  background: #f4f6f9;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+a {
+  color: #1d4ed8;
+}
+
+:focus-visible {
+  outline: 3px solid #1d4ed8;
+  outline-offset: 2px;
+}
+
+button {
+  padding-block: 0.5rem;
+  padding-inline: 1rem;
+  border: 1px solid #6b7686;
+  border-radius: 0.5rem;
+  color: inherit;
+  background: #fff;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.primary {
+  inline-size: 100%;
+  border-color: #1d4ed8;
+  color: #fff;
+  background: #1d4ed8;
+}
+
+.brand {
+  margin: 0;
+  font-weight: 700;
+}
+
+.auth {
+  max-inline-size: 26rem;
+  margin-block: 3rem;
+  margin-inline: auto;
+  padding: 1.5rem;
+  border-radius: 0.75rem;
+  background: #fff;
+}
+
+.field {
+  margin-block-end: 1rem;
+}
+
+.field label {
+  display: block;
+  font-weight: 600;
+}
+
+.field input {
+  inline-size: 100%;
+  padding: 0.5rem;
+  border: 1px solid #6b7686;
+  border-radius: 0.5rem;
+}
+
+.field input[aria-invalid="true"] {
+  border-color: #b42318;
+}
+
+.hint {
+  margin: 0;
+  font-size: 0.875rem;
+  color: #4a5565;
+}
+
+.field-error,
+.form-error {
+  margin: 0;
+  color: #b42318;
+}
+
+.form-error:not(:empty) {
+  margin-block-end: 1rem;
+}
+
+.notice {
+  color: #146c43;
+}
+
+.shell header {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  border-block-end: 1px solid #d5dbe3;
+  background: #fff;
+}
+
+.account {
+  flex: 1;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.shell nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+}
+
+.shell nav a[aria-current="page"] {
+  font-weight: 700;
+}
+
+.badge {
+  padding-inline: 0.5rem;
+  border-radius: 1rem;
+  font-size: 0.75rem;
+  color: #4a5565;
+  background: #e4e9f0;
+}
+
+.shell main {
+  padding: 1rem;
+}

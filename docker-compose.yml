@@ -43,5 +43,30 @@ services:
       retries: 5
       start_period: 5s
 
+  # Development server of the web application. Optional: docker compose --profile frontend up
+  web:
+    image: node:24.24.0-bookworm-slim
+    profiles: [frontend]
+    working_dir: /app
+    # --host only makes Vite listen inside the container, where Docker forwards the port.
+    # Never use it on the computer itself: "ports" below keeps the server on 127.0.0.1.
+    command: sh -c "npm ci --no-fund && npm run dev -- --host 0.0.0.0"
+    environment:
+      VITE_API_URL: ${VITE_API_URL:-http://localhost:8000}
+      WATCH_POLLING: "true"
+    volumes:
+      - ./frontend:/app
+      # Linux packages stay out of the Windows folder.
+      - web-node-modules:/app/node_modules
+    ports:
+      - "127.0.0.1:5173:5173"
+    # Its own network: it cannot reach the API or the database containers.
+    networks:
+      - web
+
+networks:
+  web:
+
 volumes:
   db-data:
+  web-node-modules:

@@ -2,6 +2,7 @@ import { Link, NavLink, Outlet } from "react-router";
 import { getMe } from "../api/auth";
 import { useLoad } from "../api/useLoad";
 import { clearSession } from "../auth/session";
+import { HomeIcon } from "../components/icons";
 import { LoadFailure } from "../components/LoadFailure";
 import { useStrings } from "../i18n";
 
@@ -29,6 +30,11 @@ export function AppShell() {
         </button>
       </header>
       <nav aria-label={strings.shell.navigation}>
+        {/* Without "end", every address would count as inside "/". */}
+        <NavLink to="/" end>
+          <HomeIcon />
+          {strings.shell.home}
+        </NavLink>
         {sections.map(({ to, label, ready }) => (
           <NavLink key={to} to={to}>
             {label} {!ready && <span className="badge">{strings.shell.comingSoon}</span>}

@@ -19,6 +19,15 @@ function Icon({ children }: { children: ReactNode }) {
   );
 }
 
+export function HomeIcon() {
+  return (
+    <Icon>
+      <path d="M3 11.5 12 4l9 7.5" />
+      <path d="M5.5 9.5V20h13V9.5M10 20v-5.5h4V20" />
+    </Icon>
+  );
+}
+
 export function ClientsIcon() {
   return (
     <Icon>

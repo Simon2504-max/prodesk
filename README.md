@@ -57,7 +57,8 @@ npm run dev
 Open http://localhost:5173 (not `127.0.0.1`: the API allows this exact address).
 
 Screens: home, clients and services (list, create, edit, archive and restore). Agenda and
-payments are marked "coming soon". Prices are typed in shekels and sent as whole agorot.
+payments are marked "coming soon". The home link comes first in the navigation of every screen
+after login. Prices are typed in shekels and sent as whole agorot.
 After an update, rebuild the API (`docker compose build api`, then `docker compose up -d --wait`):
 with an older API, the browser refuses to save edits.
 
@@ -76,7 +77,9 @@ The development server must never be reachable from the network: do not run Vite
 Checks, also run by CI: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` and
 `npm run check:css` (refuses `left` and `right` in CSS). Visible texts live in
 `frontend/src/i18n/he.ts`. Colors, spacing and radii live in `frontend/src/tokens.css`; a test
-checks that text stays readable on each background.
+checks that text stays readable on each background. The same file enlarges the shekel sign to
+the height of the digits, using Segoe UI or Arial from the device; without them, the sign keeps
+its usual size.
 
 **Development limitation:** the access token is kept in `sessionStorage`, where any script
 running in the page could read it, and the user logs in again after 30 minutes. Refresh

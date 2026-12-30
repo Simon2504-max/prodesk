@@ -2,8 +2,20 @@
  * The whole theme: change it here, never in styles.css or in a component.
  * tokens.test.ts checks that text stays readable (WCAG AA, 4.5:1) on every background.
  */
+
+/*
+ * Segoe UI and Arial draw the shekel sign at about 70% of the height of the digits. This face
+ * enlarges that one character, from the fonts already on the device: nothing is downloaded.
+ */
+@font-face {
+  font-family: "Shekel Sign";
+  src: local("Segoe UI"), local("Arial");
+  unicode-range: U+20AA;
+  size-adjust: 143%;
+}
+
 :root {
-  --font: system-ui, "Segoe UI", Arial, sans-serif;
+  --font: "Shekel Sign", system-ui, "Segoe UI", Arial, sans-serif;
 
   --color-page: #fbf7f2;
   --color-surface: #ffffff;
@@ -24,6 +36,12 @@
   --color-on-tile: #ffffff;
   --color-badge: #ffffff;
   --color-on-badge: #1f2937;
+
+  /* The gradient behind the login and register card. */
+  --color-auth-start: #4338ca;
+  --color-auth-middle: #6d28d9;
+  --color-auth-end: #a21caf;
+  --color-on-auth: #ffffff;
 
   --color-chip-paid: #dcfce7;
   --color-on-chip-paid: #14532d;

@@ -23,6 +23,9 @@ export const he = {
     priceInvalid: "יש להזין מחיר בשקלים, למשל 150 או 150.50",
     priceTooHigh: "המחיר יכול להיות עד 100,000 ₪",
   },
+  auth: {
+    welcome: "שמחים לראות אותך!",
+  },
   login: {
     title: "כניסה",
     submit: "כניסה",
@@ -54,6 +57,7 @@ export const he = {
     retry: "ניסיון נוסף",
     logout: "יציאה",
     navigation: "ניווט ראשי",
+    home: "דף הבית",
     clients: "לקוחות",
     services: "שירותים",
     agenda: "יומן",

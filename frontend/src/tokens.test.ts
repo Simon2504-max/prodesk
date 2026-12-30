@@ -38,6 +38,9 @@ it.each([
   ["color-on-tile", "color-tile-clients"],
   ["color-on-tile", "color-tile-agenda"],
   ["color-on-tile", "color-tile-payments"],
+  ["color-on-auth", "color-auth-start"],
+  ["color-on-auth", "color-auth-middle"],
+  ["color-on-auth", "color-auth-end"],
   ["color-on-badge", "color-badge"],
   ["color-on-chip-paid", "color-chip-paid"],
   ["color-on-chip-partial", "color-chip-partial"],
@@ -51,6 +54,19 @@ it("keeps every color in the tokens file", () => {
   const css = readFileSync("src/styles.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 
   expect(css.match(/#[0-9a-f]{3,8}\b|\b(rgb|hsl|oklch)a?\(|:\s*(white|black)\b/gi)).toBeNull();
+});
+
+it("enlarges only the shekel sign, from fonts already on the device", () => {
+  const css = readFileSync("src/tokens.css", "utf8");
+  const [face = "", ...others] = css.match(/@font-face\s*{[^}]*}/g) ?? [];
+
+  expect(others).toEqual([]);
+  expect(face).toContain('font-family: "Shekel Sign";');
+  expect(face).toContain("unicode-range: U+20AA;");
+  expect(face).toMatch(/size-adjust: 1\d\d%;/);
+  expect(face).toMatch(/src: local\("[^"]+"\)(, local\("[^"]+"\))*;/);
+  // First, or another font would draw the sign before this one is asked.
+  expect(css).toMatch(/--font: "Shekel Sign",/);
 });
 
 it("only uses tokens that exist", () => {

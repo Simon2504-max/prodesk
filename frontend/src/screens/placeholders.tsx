@@ -1,6 +1,6 @@
 import { useStrings } from "../i18n";
 
-export function ComingSoon({ section }: { section: "agenda" | "payments" }) {
+export function ComingSoon({ section }: { section: "payments" }) {
   const { shell } = useStrings();
   return (
     <>

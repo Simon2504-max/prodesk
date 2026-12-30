@@ -52,6 +52,17 @@
   --color-chip-archived: #e5e7eb;
   --color-on-chip-archived: #374151;
 
+  --color-chip-expected: #e2e8f0;
+  --color-on-chip-expected: #334155;
+  --color-chip-present: #dcfce7;
+  --color-on-chip-present: #14532d;
+  --color-chip-absent: #fee2e2;
+  --color-on-chip-absent: #7f1d1d;
+
+  /* The cards of the week: the title takes the color of the agenda tile. */
+  --color-session: #f5f3ff;
+  --color-session-cancelled: #f3f4f6;
+
   --radius-control: 0.75rem;
   --radius-card: 1.25rem;
   --radius-pill: 999px;

@@ -1,5 +1,8 @@
 import { Navigate, Route, Routes } from "react-router";
 import { GuestOnly, RequireAuth } from "./auth/guards";
+import { AgendaScreen } from "./screens/AgendaScreen";
+import { EditAppointmentScreen, NewAppointmentScreen } from "./screens/AppointmentFormScreen";
+import { AppointmentScreen } from "./screens/AppointmentScreen";
 import { AppShell } from "./screens/AppShell";
 import { ClientFormScreen } from "./screens/ClientFormScreen";
 import { ClientsScreen } from "./screens/ClientsScreen";
@@ -27,7 +30,10 @@ export function App() {
           <Route path="/services" element={<ServicesScreen />} />
           <Route path="/services/new" element={<ServiceFormScreen />} />
           <Route path="/services/:id" element={<ServiceFormScreen />} />
-          <Route path="/agenda" element={<ComingSoon section="agenda" />} />
+          <Route path="/agenda" element={<AgendaScreen />} />
+          <Route path="/agenda/new" element={<NewAppointmentScreen />} />
+          <Route path="/agenda/:id" element={<AppointmentScreen />} />
+          <Route path="/agenda/:id/edit" element={<EditAppointmentScreen />} />
           <Route path="/payments" element={<ComingSoon section="payments" />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

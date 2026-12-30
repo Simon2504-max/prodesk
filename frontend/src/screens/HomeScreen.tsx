@@ -4,7 +4,7 @@ import { useStrings } from "../i18n";
 
 const TILES = [
   { section: "clients", Icon: ClientsIcon, ready: true },
-  { section: "agenda", Icon: AgendaIcon, ready: false },
+  { section: "agenda", Icon: AgendaIcon, ready: true },
   { section: "payments", Icon: PaymentsIcon, ready: false },
 ] as const;
 

@@ -5,6 +5,7 @@ import { getToken, startSession } from "./auth/session";
 import { he } from "./i18n/he";
 import { address, openApp, openLoggedIn } from "./test/app";
 import { session } from "./test/appointments";
+import { charge } from "./test/charges";
 import { fakeApi, fakeToken, json, ME } from "./test/fakes";
 
 const RAW = "raw server text";
@@ -98,6 +99,8 @@ const records = {
   "GET /appointments": () => json(200, []),
   "GET /appointments/a1": () => json(200, session()),
   "GET /balances": () => json(200, []),
+  "GET /charges": () => json(200, []),
+  "GET /charges/h1": () => json(200, charge({ client_id: "x1" })),
 };
 
 it.each([
@@ -113,6 +116,10 @@ it.each([
   ["/agenda/a1", "Demo session"],
   ["/agenda/a1/edit", he.agenda.edit],
   ["/payments", he.shell.payments],
+  ["/payments/clients/x1", `${he.payments.chargesOf} Demo record`],
+  ["/payments/new", he.payments.addCharge],
+  ["/payments/charges/h1", "Demo charge"],
+  ["/payments/charges/h1/edit", he.payments.editCharge],
 ])("puts the home link first in the navigation on %s", async (path, title) => {
   openLoggedIn(path, records);
   expect(await screen.findByRole("heading", { level: 1, name: title })).toBeVisible();

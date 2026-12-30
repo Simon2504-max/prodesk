@@ -61,25 +61,53 @@ Interactive documentation: http://127.0.0.1:8000/docs.
 | `POST /appointments/{id}/attendees` | Add a client: `client_id` (200 instead of 201 if already added) |
 | `PATCH /appointments/{id}/attendees/{client_id}` | Set `attendance`: `expected`, `present` or `absent` |
 | `DELETE /appointments/{id}/attendees/{client_id}` | Remove an attendee whose attendance is `expected` |
+| `POST /charges` | Record what a client owes: `client_id`, `description`, `amount_agorot`, optional `service_id`, `appointment_id`, `due_date`, `period_start`, `period_end` |
+| `GET /charges` | List charges by due date: `limit`, `offset`, `client_id`, `payment_status`, `overdue=true`, `due_from`, `due_to`, `include_void` |
+| `GET /charges/{id}` | Read one charge with its payments, most recent `paid_on` first |
+| `PATCH /charges/{id}` | Change `description`, `amount_agorot`, `due_date` or the period; `null` clears a date |
+| `POST /charges/{id}/void` | Void a charge that has no active payment |
+| `POST /charges/{id}/payments` | Record a payment, partial or full: `amount_agorot`, `paid_on`, optional `method`, `note` |
+| `POST /payments/{id}/void` | Void a payment: it no longer counts |
+| `GET /balances` | Totals per client, most overdue first: `limit`, `offset`, `only_unpaid` |
 
-Every client, service and appointment route requires the token and works only on the
+Every client, service, appointment, charge, payment and balance route requires the token and works only on the
 current account. A record of another account answers 404, like one that does not exist.
-Clients, services and appointments are never deleted: archive or cancel them instead.
+These records are never deleted: archive clients and services, cancel appointments, void
+charges and payments.
 
 A request that the current state forbids answers 409: changing a cancelled appointment,
 using an archived client or service, removing an attendee whose attendance is recorded,
-or adding more than 200 attendees.
+adding more than 200 attendees, paying more than what remains, lowering a charge below
+what is already paid, voiding a charge that has active payments, or changing or paying a
+void charge.
 
 Times must include a timezone (`2026-03-10T10:00:00+02:00`) and are returned in UTC
 (`2026-03-10T08:00:00Z`). In a URL, use the `Z` form or encode `+` as `%2B`.
 An appointment lasts at most 24 hours. One that ends exactly at `from`, or starts exactly
 at `to`, is not listed.
 
-Prices are whole numbers of agorot (1 ILS = 100 agorot): 150 ILS is `15000`.
+Prices and amounts are whole numbers of agorot (1 ILS = 100 agorot): 150 ILS is `15000`.
 
-**Do not put sensitive data in `title` or `note`**: no health information, identity numbers or other
-private details. Clients may be minors; keep only what you need to run your schedule.
+### Charges, payments and balances
+ProDesk only records the payments you say you received; it never processes one.
+- **Monthly fee**: a charge with `period_start`, `period_end` and a `due_date`.
+- **Per-session fee**: a charge with an `appointment_id`.
+- **Anything else**: a `description` and an amount.
 
+Each charge shows `paid_agorot`, `remaining_agorot` and `payment_status`: a `15000` charge
+with a `7500` payment is `partial`, then `paid` once nothing remains, and `unpaid` before any
+payment. It is `overdue` from the day after its `due_date`, Israel time, while something remains.
+
+Dates are written `2026-01-31`. `paid_on` is at most tomorrow (UTC). `due_from` and `due_to`
+are both included, and leave out charges without a due date. Void charges and payments never
+count in balances.
+
+### Sensitive data
+**Do not put sensitive data in `title`, `description`, `note` or `method`**: no card, bank account or
+identity numbers, no health information or other private details. Clients may be minors; keep only
+what you need to run your schedule and record payments.
+
+### Example
 ```powershell
 $body = @{ account_name="Demo Studio"; email="demo@example.com"; password="demo-password-123" } | ConvertTo-Json
 Invoke-RestMethod http://localhost:8000/auth/register -Method Post -ContentType application/json -Body $body
@@ -90,6 +118,14 @@ Invoke-RestMethod http://localhost:8000/me -Headers @{ Authorization = "Bearer $
 
 $service = @{ name="Demo lesson"; default_price_agorot=15000 } | ConvertTo-Json
 Invoke-RestMethod http://localhost:8000/services -Method Post -ContentType application/json -Body $service -Headers @{ Authorization = "Bearer $token" }
+
+$client = @{ name="Dana Demo" } | ConvertTo-Json
+$clientId = (Invoke-RestMethod http://localhost:8000/clients -Method Post -ContentType application/json -Body $client -Headers @{ Authorization = "Bearer $token" }).id
+$charge = @{ client_id=$clientId; description="January"; amount_agorot=15000; due_date="2026-01-10" } | ConvertTo-Json
+$chargeId = (Invoke-RestMethod http://localhost:8000/charges -Method Post -ContentType application/json -Body $charge -Headers @{ Authorization = "Bearer $token" }).id
+$payment = @{ amount_agorot=7500; paid_on="2026-01-10"; method="cash" } | ConvertTo-Json
+Invoke-RestMethod "http://localhost:8000/charges/$chargeId/payments" -Method Post -ContentType application/json -Body $payment -Headers @{ Authorization = "Bearer $token" }
+Invoke-RestMethod http://localhost:8000/balances -Headers @{ Authorization = "Bearer $token" }
 ```
 
 ## Tests

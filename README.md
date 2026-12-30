@@ -8,6 +8,7 @@ Project rules: see [CLAUDE.md](CLAUDE.md).
 ## Prerequisites
 - Python 3.12
 - Docker Desktop
+- Node.js 24 (24.15 or later), for the web application
 
 ## Set up
 ```powershell
@@ -40,6 +41,40 @@ alembic upgrade head
 uvicorn app.main:app --reload
 ```
 Interactive documentation: http://127.0.0.1:8000/docs.
+
+## Web application
+A React application in Hebrew, right-to-left, in `frontend/`. The API must be running, and
+must allow the address of the web application: `.env` needs this line (then run
+`docker compose up -d --wait` again).
+```
+CORS_ORIGINS=http://localhost:5173
+```
+```powershell
+cd frontend
+npm ci
+npm run dev
+```
+Open http://localhost:5173 (not `127.0.0.1`: the API allows this exact address).
+
+If Windows Smart App Control blocks the tools, run them in a container instead, from the
+repository root:
+```powershell
+docker compose --profile frontend up web
+docker compose exec web npm test                   # in another terminal
+```
+The development server must never be reachable from the network: do not run Vite with
+`--host` on your computer. The container publishes its port on `127.0.0.1` only.
+
+`VITE_API_URL` sets the API address (`http://localhost:8000` by default). Everything in a
+`VITE_*` variable is public: never put a secret there.
+
+Checks, also run by CI: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` and
+`npm run check:css` (refuses `left` and `right` in CSS). Visible texts live in
+`frontend/src/i18n/he.ts`.
+
+**Development limitation:** the access token is kept in `sessionStorage`, where any script
+running in the page could read it, and the user logs in again after 30 minutes. Refresh
+tokens and safer storage are required before real users.
 
 ## API
 | Endpoint | Purpose |
@@ -149,5 +184,5 @@ CI runs the same tests on every push and pull request (GitHub Actions).
 
 ## Follow-ups
 - Login rate limiting
-- Refresh tokens
+- Refresh tokens and safer token storage in the browser
 - Password reset

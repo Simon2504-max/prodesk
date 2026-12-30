@@ -3,6 +3,7 @@ import { clearSession, getToken, startSession } from "../auth/session";
 import { fakeApi, fakeToken, json, ME } from "../test/fakes";
 import { getMe, login, register } from "./auth";
 import { ApiError } from "./errors";
+import { clients } from "./records";
 
 const RAW = "raw server text";
 
@@ -95,6 +96,53 @@ it("does not call the API without a token", async () => {
   expect(fake).not.toHaveBeenCalled();
 });
 
+it("sends the token and the body when creating and changing a record", async () => {
+  startSession(fakeToken());
+  const fake = fakeApi({
+    "POST /clients": () => json(201, {}),
+    "PATCH /clients/c1": () => json(200, {}),
+  });
+  const values = { name: "Dana Demo", phone: null, email: null, note: null };
+
+  await clients.create(values);
+  await clients.update("c1", { phone: null });
+
+  const bodies = fake.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
+  expect(bodies).toEqual([values, { phone: null }]);
+  for (const [, init] of fake.mock.calls) {
+    const headers = new Headers(init?.headers);
+    expect(headers.get("Authorization")).toBe(`Bearer ${fakeToken()}`);
+    expect(headers.get("Content-Type")).toBe("application/json");
+  }
+});
+
+it("ends the session when a change answers 401", async () => {
+  startSession(fakeToken());
+  fakeApi({ "PATCH /clients/c1": () => json(401, { detail: RAW }) });
+
+  expect((await failure(clients.update("c1", { name: "Dana" }))).kind).toBe("unauthorized");
+  expect(getToken()).toBeNull();
+});
+
+it("asks for one page of a list", async () => {
+  startSession(fakeToken());
+  const fake = fakeApi({ "GET /clients": () => json(200, []) });
+
+  await clients.list({ includeArchived: true, offset: 50 });
+
+  expect(fake.mock.calls[0]?.[0]).toBe(
+    "http://localhost:8000/clients?limit=50&offset=50&include_archived=true",
+  );
+});
+
+it("keeps an id from the address bar inside one path segment", async () => {
+  startSession(fakeToken());
+  const fake = fakeApi({ "GET /clients/..%2Fme": () => json(404, {}) });
+
+  expect((await failure(clients.get("../me"))).kind).toBe("notFound");
+  expect(fake).toHaveBeenCalledOnce();
+});
+
 it("reports a network error", async () => {
   vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
 
@@ -105,7 +153,7 @@ it.each([
   [409, "conflict"],
   [422, "invalid"],
   [500, "server"],
-  [404, "server"],
+  [404, "notFound"],
 ])("maps %i to %s without the server text", async (status, kind) => {
   fakeApi({ "POST /auth/login": () => json(status, { detail: RAW }) });
 

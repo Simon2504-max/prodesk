@@ -1,4 +1,5 @@
-export type ApiErrorKind = "network" | "unauthorized" | "conflict" | "invalid" | "server";
+export type ApiErrorKind = 
+  "network" | "unauthorized" | "notFound" | "conflict" | "invalid" | "server";
 
 /** A failed call. It never carries the server's text: screens translate the kind. */
 export class ApiError extends Error {

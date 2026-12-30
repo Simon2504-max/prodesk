@@ -18,6 +18,19 @@ class RecordNotFound(Exception):
     """The record does not exist, or belongs to another account: callers cannot tell."""
 
 
+class RuleConflict(Exception):
+    """The current state forbids the operation. The message is logged: ids only."""
+
+
+class InvalidValue(Exception):
+    """A submitted value breaks a rule that the request schema cannot express."""
+
+    def __init__(self, field: str, code: str) -> None:
+        super().__init__(field, code)
+        self.field = field
+        self.code = code
+
+
 def create[T: AccountRecord](
     db: Session, model: type[T], account_id: uuid.UUID, values: dict[str, Any]
 ) -> T:

@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from app import records
 from app.models import Appointment, AppointmentAttendee, Client, Service
+from app.records import InvalidValue, RuleConflict
 
 logger = logging.getLogger(__name__)
 
@@ -23,24 +24,13 @@ MAX_LIST_PERIOD = timedelta(days=92)
 MAX_ATTENDEES = 200
 
 
-class RuleConflict(Exception):
-    """The current state forbids the operation. The message is logged: ids only."""
-
-
-class InvalidPeriod(Exception):
-    def __init__(self, field: str, code: str) -> None:
-        super().__init__(field, code)
-        self.field = field
-        self.code = code
-
-
 def _check_period(
     start: datetime, end: datetime, *, longest: timedelta, end_field: str
 ) -> None:
     if end <= start:
-        raise InvalidPeriod(end_field, "period_not_positive")
+        raise InvalidValue(end_field, "period_not_positive")
     if end - start > longest:
-        raise InvalidPeriod(end_field, "period_too_long")
+        raise InvalidValue(end_field, "period_too_long")
 
 
 def _check_service(db: Session, account_id: uuid.UUID, service_id: uuid.UUID) -> None:

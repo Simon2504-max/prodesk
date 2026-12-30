@@ -266,3 +266,166 @@ def test_attendees_of_another_account_cannot_be_reached(
         assert response.json() == {"detail": "Not found"}
 
     assert [all_rows(connection, table) for table in tables] == before
+
+
+def add_charge(client: TestClient, headers: dict, **values: object) -> dict:
+    body = {"name": "Demo"}
+    client_id = client.post("/clients", json=body, headers=headers).json()["id"]
+    body = {"client_id": client_id, "description": "Demo", "amount_agorot": 15_000}
+    response = client.post("/charges", json=body | values, headers=headers)
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+@pytest.mark.parametrize("void", [False, True])
+def test_charges_of_another_account_cannot_be_reached(
+    client: TestClient,
+    login: Callable,
+    two_accounts: tuple[dict, dict],
+    connection: Connection,
+    void: bool,
+) -> None:
+    _, b = two_accounts
+    as_a, as_b = login("a@example.com"), login("b@example.com")
+    own, other = add_charge(client, as_a), add_charge(client, as_b)
+    if void:
+        # Must not answer 409, which would reveal that the charge exists.
+        client.post(f"/charges/{other['id']}/void", headers=as_b)
+    before = all_rows(connection, "charges")
+    assert len(before) == 2
+
+    for method, action, body in (
+        ("GET", "", None),
+        ("PATCH", "", {"description": "Changed"}),
+        ("PATCH", "", {}),
+        ("POST", "/void", None),
+    ):
+        refused, unknown = (
+            client.request(
+                method, f"/charges/{charge_id}{action}", json=body, headers=as_a
+            )
+            for charge_id in (other["id"], uuid.uuid4())
+        )
+        assert refused.status_code == unknown.status_code == 404
+        assert refused.json() == unknown.json() == {"detail": "Not found"}
+
+    everything = {"include_void": True, "account_id": b["account"]["id"]}
+    for params, expected in (
+        (everything, [own["id"]]),
+        (everything | {"client_id": other["client_id"]}, []),
+    ):
+        listed = client.get("/charges", params=params, headers=as_a)
+        assert [item["id"] for item in listed.json()] == expected
+    assert all_rows(connection, "charges") == before
+
+
+@pytest.mark.parametrize("closed", [False, True])
+def test_records_of_another_account_cannot_be_charged(
+    client: TestClient,
+    login: Callable,
+    two_accounts: tuple[dict, dict],
+    connection: Connection,
+    closed: bool,
+) -> None:
+    as_a, as_b = login("a@example.com"), login("b@example.com")
+    own = add_charge(client, as_a)
+    others = {}
+    for field, resource, values, close in (
+        ("client_id", "clients", {"name": "Demo"}, "archive"),
+        ("service_id", "services", {"name": "Demo", "default_price_agorot": 0}, "archive"),
+        ("appointment_id", "appointments", PERIOD, "cancel"),
+    ):
+        record = client.post(f"/{resource}", json=values, headers=as_b).json()
+        if closed:
+            # Must not answer 409, which would reveal that the record exists.
+            client.post(f"/{resource}/{record['id']}/{close}", headers=as_b)
+        others[field] = record["id"]
+    tables = ("clients", "services", "appointments", "charges")
+    before = [all_rows(connection, table) for table in tables]
+
+    for field, record_id in others.items():
+        for sent in (record_id, str(uuid.uuid4())):
+            body = {
+                "client_id": own["client_id"],
+                "description": "Demo",
+                "amount_agorot": 15_000,
+            }
+            response = client.post("/charges", json=body | {field: sent}, headers=as_a)
+            assert response.status_code == 404
+            assert response.json() == {"detail": "Not found"}
+
+    assert [all_rows(connection, table) for table in tables] == before
+
+
+PAYMENT = {"amount_agorot": 5_000, "paid_on": "2026-01-10"}
+
+
+@pytest.mark.parametrize("void", [False, True])
+def test_payments_of_another_account_cannot_be_reached(
+    client: TestClient,
+    login: Callable,
+    two_accounts: tuple[dict, dict],
+    connection: Connection,
+    void: bool,
+) -> None:
+    as_a, as_b = login("a@example.com"), login("b@example.com")
+    own, other = add_charge(client, as_a), add_charge(client, as_b)
+    payment = client.post(
+        f"/charges/{other['id']}/payments", json=PAYMENT, headers=as_b
+    ).json()
+    if void:
+        # B's void records must not answer 200 or 409, which would reveal them.
+        client.post(f"/payments/{payment['id']}/void", headers=as_b)
+        client.post(f"/charges/{other['id']}/void", headers=as_b)
+    before = [all_rows(connection, table) for table in ("charges", "payments")]
+    assert [len(rows) for rows in before] == [2, 1]
+
+    for path, body in (
+        ("/charges/{}/payments", PAYMENT),
+        # More than remains: must not answer 409 either.
+        ("/charges/{}/payments", PAYMENT | {"amount_agorot": 10_000_000}),
+    ):
+        for charge_id in (other["id"], uuid.uuid4()):
+            response = client.post(path.format(charge_id), json=body, headers=as_a)
+            assert response.status_code == 404
+            assert response.json() == {"detail": "Not found"}
+    for payment_id in (payment["id"], uuid.uuid4()):
+        response = client.post(f"/payments/{payment_id}/void", headers=as_a)
+        assert response.status_code == 404
+        assert response.json() == {"detail": "Not found"}
+
+    assert client.get(f"/charges/{own['id']}", headers=as_a).json()["payments"] == []
+    after = [all_rows(connection, table) for table in ("charges", "payments")]
+    assert after == before
+
+
+def test_balances_never_mix_accounts(
+    client: TestClient, login: Callable, two_accounts: tuple[dict, dict]
+) -> None:
+    _, b = two_accounts
+    as_a, as_b = login("a@example.com"), login("b@example.com")
+    due = {"due_date": "2020-01-01"}
+    own, other = add_charge(client, as_a, **due), add_charge(client, as_b, **due)
+    for charge, headers, amount in ((own, as_a, 1_000), (other, as_b, 2_000)):
+        response = client.post(
+            f"/charges/{charge['id']}/payments",
+            json=PAYMENT | {"amount_agorot": amount},
+            headers=headers,
+        )
+        assert response.status_code == 201
+
+    for charge, headers, paid in ((own, as_a, 1_000), (other, as_b, 2_000)):
+        response = client.get(
+            "/balances", params={"account_id": b["account"]["id"]}, headers=headers
+        )
+        assert response.json() == [
+            {
+                "client_id": charge["client_id"],
+                "client_name": "Demo",
+                "total_due_agorot": 15_000,
+                "total_paid_agorot": paid,
+                "remaining_agorot": 15_000 - paid,
+                "overdue_agorot": 15_000 - paid,
+                "active_charge_count": 1,
+            }
+        ]

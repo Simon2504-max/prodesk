@@ -6,7 +6,16 @@ from fastapi import FastAPI
 
 from app.config import get_settings
 from app.errors import register_error_handlers
-from app.routes import appointments, auth, charges, clients, me, payments, services
+from app.routes import (
+    appointments,
+    auth,
+    balances,
+    charges,
+    clients,
+    me,
+    payments,
+    services,
+)
 
 # Uvicorn only configures its own loggers; without this, our INFO messages are lost.
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: [%(name)s] %(message)s")
@@ -28,6 +37,7 @@ app.include_router(services.router)
 app.include_router(appointments.router)
 app.include_router(charges.router)
 app.include_router(payments.router)
+app.include_router(balances.router)
 
 
 @app.get("/health")

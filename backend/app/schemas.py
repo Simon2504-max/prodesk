@@ -349,3 +349,19 @@ class PaymentOut(BaseModel):
 
 class ChargeDetail(ChargeOut):
     payments: list[PaymentOut]
+
+
+class BalanceListParams(PageLimits):
+    only_unpaid: bool = False
+
+
+class BalanceOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    client_id: uuid.UUID
+    client_name: str
+    total_due_agorot: int
+    total_paid_agorot: int
+    remaining_agorot: int
+    overdue_agorot: int
+    active_charge_count: int

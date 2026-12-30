@@ -11,7 +11,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import Row, Select, and_, case, func, select
+from sqlalchemy import BigInteger, Row, Select, and_, case, cast, func, select
 from sqlalchemy.orm import Session
 
 from app import records
@@ -228,3 +228,38 @@ def void_payment(db: Session, account_id: uuid.UUID, payment_id: uuid.UUID) -> P
     payment = records.get(db, Payment, account_id, payment_id, lock=True)
     _set_void(db, payment)
     return payment
+
+
+def list_balances(
+    db: Session, account_id: uuid.UUID, *, only_unpaid: bool, limit: int, offset: int
+) -> Sequence[Row]:
+    """One row per client with an active charge, archived clients included."""
+
+    def total(amount: Any) -> Any:
+        # The database widens sums to numeric, which would come back as Decimal.
+        return cast(func.sum(amount), BigInteger)
+
+    computed = _ComputedColumns(account_id)
+    remaining = total(computed.remaining)
+    overdue = total(case((computed.overdue, computed.remaining), else_=0))
+    query = (
+        computed.select(
+            Client.id.label("client_id"),
+            Client.name.label("client_name"),
+            total(Charge.amount_agorot).label("total_due_agorot"),
+            total(computed.paid).label("total_paid_agorot"),
+            remaining.label("remaining_agorot"),
+            overdue.label("overdue_agorot"),
+            func.count().label("active_charge_count"),
+        )
+        .join(
+            Client,
+            and_(Client.id == Charge.client_id, Client.account_id == Charge.account_id),
+        )
+        .where(Charge.status == "active")
+        .group_by(Client.id)
+        .order_by(overdue.desc(), func.lower(Client.name), Client.id)
+    )
+    if only_unpaid:
+        query = query.having(remaining > 0)
+    return db.execute(query.limit(limit).offset(offset)).all()

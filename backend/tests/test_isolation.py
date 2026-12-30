@@ -397,3 +397,35 @@ def test_payments_of_another_account_cannot_be_reached(
     assert client.get(f"/charges/{own['id']}", headers=as_a).json()["payments"] == []
     after = [all_rows(connection, table) for table in ("charges", "payments")]
     assert after == before
+
+
+def test_balances_never_mix_accounts(
+    client: TestClient, login: Callable, two_accounts: tuple[dict, dict]
+) -> None:
+    _, b = two_accounts
+    as_a, as_b = login("a@example.com"), login("b@example.com")
+    due = {"due_date": "2020-01-01"}
+    own, other = add_charge(client, as_a, **due), add_charge(client, as_b, **due)
+    for charge, headers, amount in ((own, as_a, 1_000), (other, as_b, 2_000)):
+        response = client.post(
+            f"/charges/{charge['id']}/payments",
+            json=PAYMENT | {"amount_agorot": amount},
+            headers=headers,
+        )
+        assert response.status_code == 201
+
+    for charge, headers, paid in ((own, as_a, 1_000), (other, as_b, 2_000)):
+        response = client.get(
+            "/balances", params={"account_id": b["account"]["id"]}, headers=headers
+        )
+        assert response.json() == [
+            {
+                "client_id": charge["client_id"],
+                "client_name": "Demo",
+                "total_due_agorot": 15_000,
+                "total_paid_agorot": paid,
+                "remaining_agorot": 15_000 - paid,
+                "overdue_agorot": 15_000 - paid,
+                "active_charge_count": 1,
+            }
+        ]

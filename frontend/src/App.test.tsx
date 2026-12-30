@@ -3,7 +3,7 @@ import type { UserEvent } from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { getToken, startSession } from "./auth/session";
 import { he } from "./i18n/he";
-import { address, openApp } from "./test/app";
+import { address, openApp, openLoggedIn } from "./test/app";
 import { fakeApi, fakeToken, json, ME } from "./test/fakes";
 
 const RAW = "raw server text";
@@ -58,6 +58,7 @@ it("logs in and shows the account name and the navigation", async () => {
   expect(address()).toBe("/");
   const links = navigation().getAllByRole("link");
   expect(links.map((link) => link.textContent.trim())).toEqual([
+    he.shell.home,
     he.shell.clients,
     he.shell.services,
     `${he.shell.agenda} ${he.shell.comingSoon}`,
@@ -83,6 +84,52 @@ it("opens a section", async () => {
   await user.click(navigation().getByRole("link", { name: new RegExp(he.shell.agenda) }));
 
   expect(await screen.findByRole("heading", { name: he.shell.agenda })).toBeVisible();
+});
+
+const RECORD = { id: "x1", name: "Demo record", archived_at: null };
+
+const records = {
+  "GET /clients": () => json(200, []),
+  "GET /clients/x1": () => json(200, { ...RECORD, phone: null, email: null, note: null }),
+  "GET /services": () => json(200, []),
+  "GET /services/x1": () => json(200, { ...RECORD, default_price_agorot: 15_000 }),
+};
+
+it.each([
+  ["/", he.shell.welcome],
+  ["/clients", he.shell.clients],
+  ["/clients/new", he.clients.add],
+  ["/clients/x1", he.clients.edit],
+  ["/services", he.shell.services],
+  ["/services/new", he.services.add],
+  ["/services/x1", he.services.edit],
+  ["/agenda", he.shell.agenda],
+  ["/payments", he.shell.payments],
+])("puts the home link first in the navigation on %s", async (path, title) => {
+  openLoggedIn(path, records);
+  expect(await screen.findByRole("heading", { level: 1, name: title })).toBeVisible();
+
+  const [first] = navigation().getAllByRole("link");
+
+  expect(first).toHaveAccessibleName(he.shell.home);
+  expect(first).toHaveAttribute("href", "/");
+  if (path === "/") expect(first).toHaveAttribute("aria-current", "page");
+  else expect(first).not.toHaveAttribute("aria-current");
+});
+
+it("goes home with the keyboard", async () => {
+  const { user } = openLoggedIn("/agenda", {});
+  const home = navigation().getByRole("link", { name: he.shell.home });
+
+  // The ProDesk name and the logout button come before the navigation.
+  await user.tab();
+  await user.tab();
+  await user.tab();
+  expect(home).toHaveFocus();
+  await user.keyboard("{Enter}");
+
+  expect(address()).toBe("/");
+  expect(home).toHaveAttribute("aria-current", "page");
 });
 
 it("clears the token on logout", async () => {

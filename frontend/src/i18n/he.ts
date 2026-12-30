@@ -57,6 +57,7 @@ export const he = {
     retry: "ניסיון נוסף",
     logout: "יציאה",
     navigation: "ניווט ראשי",
+    home: "דף הבית",
     clients: "לקוחות",
     services: "שירותים",
     agenda: "יומן",

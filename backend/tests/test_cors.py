@@ -48,7 +48,7 @@ def test_no_origin_is_allowed_by_default() -> None:
     assert "access-control-allow-origin" not in response.headers
 
 
-@pytest.mark.parametrize("method", ["GET", "POST"])
+@pytest.mark.parametrize("method", ["GET", "POST", "PATCH"])
 def test_preflight_from_the_allowed_origin_is_accepted(method: str) -> None:
     response = preflight(ALLOWED, method=method)
 

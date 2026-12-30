@@ -1,4 +1,5 @@
 import type { Attendance } from "../api/appointments";
+import type { Charge } from "../api/charges";
 import { useStrings } from "../i18n";
 import {
   AbsentIcon,
@@ -63,6 +64,17 @@ export function PaymentChip({ status }: { status: PaymentChipStatus }) {
     <span className={`chip chip-${color}`}>
       <Icon />
       {strings.paymentStatus[status]}
+    </span>
+  );
+}
+
+/** A void charge is neither paid nor late. */
+export function ChargeChips({ charge }: { charge: Charge }) {
+  if (charge.status === "void") return <PaymentChip status="void" />;
+  return (
+    <span className="chips">
+      <PaymentChip status={charge.payment_status} />
+      {charge.overdue && <PaymentChip status="late" />}
     </span>
   );
 }

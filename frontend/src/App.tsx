@@ -4,6 +4,7 @@ import { AgendaScreen } from "./screens/AgendaScreen";
 import { EditAppointmentScreen, NewAppointmentScreen } from "./screens/AppointmentFormScreen";
 import { AppointmentScreen } from "./screens/AppointmentScreen";
 import { AppShell } from "./screens/AppShell";
+import { ClientChargesScreen } from "./screens/ClientChargesScreen";
 import { ClientFormScreen } from "./screens/ClientFormScreen";
 import { ClientsScreen } from "./screens/ClientsScreen";
 import { HomeScreen } from "./screens/HomeScreen";
@@ -35,6 +36,7 @@ export function App() {
           <Route path="/agenda/:id" element={<AppointmentScreen />} />
           <Route path="/agenda/:id/edit" element={<EditAppointmentScreen />} />
           <Route path="/payments" element={<PaymentsScreen />} />
+          <Route path="/payments/clients/:clientId" element={<ClientChargesScreen />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Route>

@@ -166,7 +166,7 @@ export const he = {
     back: "חזרה לתשלומים",
     backToClient: "חזרה לחיובי הלקוח",
     backToCharge: "חזרה לחיוב",
-    chargesOf: "חיובים",
+    chargesOf: "החיובים של",
     showVoid: "הצגת חיובים שבוטלו",
     noCharges: "אין כאן חיובים עדיין.",
     archivedHint: "הלקוח בארכיון, ולכן אי אפשר להוסיף לו חיובים חדשים.",

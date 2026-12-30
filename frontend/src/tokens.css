@@ -47,8 +47,12 @@
   --color-on-chip-paid: #14532d;
   --color-chip-partial: #fef3c7;
   --color-on-chip-partial: #78350f;
-  --color-chip-unpaid: #fee2e2;
-  --color-on-chip-unpaid: #7f1d1d;
+  --color-chip-unpaid: #e2e8f0;
+  --color-on-chip-unpaid: #334155;
+  --color-chip-late: #fee2e2;
+  --color-on-chip-late: #7f1d1d;
+  --color-chip-void: #e5e7eb;
+  --color-on-chip-void: #374151;
   --color-chip-archived: #e5e7eb;
   --color-on-chip-archived: #374151;
 
@@ -62,6 +66,9 @@
   /* The cards of the week: the title takes the color of the agenda tile. */
   --color-session: #f5f3ff;
   --color-session-cancelled: #f3f4f6;
+
+  /* A charge or a payment that no longer counts. */
+  --color-voided: #f3f4f6;
 
   --radius-control: 0.75rem;
   --radius-card: 1.25rem;

@@ -45,6 +45,8 @@ it.each([
   ["color-on-chip-paid", "color-chip-paid"],
   ["color-on-chip-partial", "color-chip-partial"],
   ["color-on-chip-unpaid", "color-chip-unpaid"],
+  ["color-on-chip-late", "color-chip-late"],
+  ["color-on-chip-void", "color-chip-void"],
   ["color-on-chip-archived", "color-chip-archived"],
   ["color-on-chip-expected", "color-chip-expected"],
   ["color-on-chip-present", "color-chip-present"],
@@ -53,6 +55,8 @@ it.each([
   ["color-text-muted", "color-session"],
   ["color-tile-agenda", "color-session"],
   ["color-text-muted", "color-session-cancelled"],
+  ["color-tile-payments", "color-surface"],
+  ["color-text-muted", "color-voided"],
 ])("%s is readable on %s", (text, background) => {
   expect(contrast(text, background)).toBeGreaterThanOrEqual(4.5);
 });

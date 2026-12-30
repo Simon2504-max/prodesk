@@ -1,6 +1,15 @@
 import type { Attendance } from "../api/appointments";
 import { useStrings } from "../i18n";
-import { AbsentIcon, ArchivedIcon, CancelledIcon, ExpectedIcon, PresentIcon } from "./icons";
+import {
+  AbsentIcon,
+  ArchivedIcon,
+  CancelledIcon,
+  ExpectedIcon,
+  LateIcon,
+  PartialIcon,
+  PresentIcon,
+  UnpaidIcon,
+} from "./icons";
 
 /** A status is always an icon and a text, never a color alone. */
 export function ArchivedChip() {
@@ -32,6 +41,28 @@ export function AttendanceChip({ attendance }: { attendance: Attendance }) {
     <span className={`chip chip-${attendance}`}>
       <Icon />
       {strings.attendance[attendance]}
+    </span>
+  );
+}
+
+const PAYMENT_CHIPS = {
+  allPaid: { color: "paid", Icon: PresentIcon },
+  paid: { color: "paid", Icon: PresentIcon },
+  partial: { color: "partial", Icon: PartialIcon },
+  unpaid: { color: "unpaid", Icon: UnpaidIcon },
+  late: { color: "late", Icon: LateIcon },
+  void: { color: "void", Icon: CancelledIcon },
+};
+
+export type PaymentChipStatus = keyof typeof PAYMENT_CHIPS;
+
+export function PaymentChip({ status }: { status: PaymentChipStatus }) {
+  const strings = useStrings();
+  const { color, Icon } = PAYMENT_CHIPS[status];
+  return (
+    <span className={`chip chip-${color}`}>
+      <Icon />
+      {strings.paymentStatus[status]}
     </span>
   );
 }

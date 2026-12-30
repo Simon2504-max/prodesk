@@ -416,6 +416,31 @@ form .primary {
   background: var(--color-chip-archived);
 }
 
+.chip-paid {
+  color: var(--color-on-chip-paid);
+  background: var(--color-chip-paid);
+}
+
+.chip-partial {
+  color: var(--color-on-chip-partial);
+  background: var(--color-chip-partial);
+}
+
+.chip-unpaid {
+  color: var(--color-on-chip-unpaid);
+  background: var(--color-chip-unpaid);
+}
+
+.chip-late {
+  color: var(--color-on-chip-late);
+  background: var(--color-chip-late);
+}
+
+.chip-void {
+  color: var(--color-on-chip-void);
+  background: var(--color-chip-void);
+}
+
 .record {
   max-inline-size: 34rem;
   margin-inline: auto;
@@ -649,4 +674,14 @@ h2 {
 .chip-absent {
   color: var(--color-on-chip-absent);
   background: var(--color-chip-absent);
+}
+
+.danger {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}
+
+.confirm p {
+  margin-block: 0 var(--space-2);
+  font-weight: 600;
 }

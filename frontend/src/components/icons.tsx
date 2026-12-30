@@ -102,6 +102,34 @@ export function AbsentIcon() {
   );
 }
 
+/** A half-filled circle. */
+export function PartialIcon() {
+  return (
+    <Icon>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" />
+    </Icon>
+  );
+}
+
+export function UnpaidIcon() {
+  return (
+    <Icon>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M8 12h8" />
+    </Icon>
+  );
+}
+
+export function LateIcon() {
+  return (
+    <Icon>
+      <path d="M12 3.5 22 20.5H2z" />
+      <path d="M12 10v4.5M12 17.5h.01" />
+    </Icon>
+  );
+}
+
 export function CancelledIcon() {
   return (
     <Icon>

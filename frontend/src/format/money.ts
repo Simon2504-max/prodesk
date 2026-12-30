@@ -16,6 +16,13 @@ export function formatShekels(agorot: number): string {
   return `${plainShekels(agorot).replace(/\B(?=(\d{3})+\.)/g, ",")} ₪`;
 }
 
+/** Add amounts, as integers from start to end. */
+export function sumAgorot(amounts: number[]): number {
+  const total = amounts.reduce((sum, agorot) => sum + agorot, 0);
+  if (!Number.isSafeInteger(total)) throw new RangeError("Amounts must be integers of agorot");
+  return total;
+}
+
 /**
  * Read an amount typed in shekels: "150.5" gives 15050. Null when it is not a plain amount
  * with at most two decimals. The two parts are read as integers, never as a decimal number.

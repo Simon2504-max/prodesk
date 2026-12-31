@@ -77,6 +77,7 @@ def test_create_and_read(api: TestClient, create: Callable, client_id: str) -> N
         "due_date": None,
         "period_start": None,
         "period_end": None,
+        "source": "manual",
         "status": "active",
         "voided_at": None,
         "created_at": created["created_at"],
@@ -198,7 +199,15 @@ def test_invalid_periods_are_refused(
 
 @pytest.mark.parametrize(
     "field",
-    ["account_id", "status", "voided_at", "paid_agorot", "payment_status", "overdue"],
+    [
+        "account_id",
+        "source",
+        "status",
+        "voided_at",
+        "paid_agorot",
+        "payment_status",
+        "overdue",
+    ],
 )
 def test_unknown_fields_are_refused(
     api: TestClient, create: Callable, client_id: str, field: str

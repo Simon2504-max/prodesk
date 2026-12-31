@@ -11,6 +11,7 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -214,6 +215,19 @@ class Charge(VoidableRecord):
         CheckConstraint("period_end >= period_start", name="period_order"),
         Index("ix_charges_account_id_due_date", "account_id", "due_date"),
         Index("ix_charges_account_id_client_id", "account_id", "client_id"),
+        CheckConstraint("source IN ('manual', 'auto')", name="source_valid"),
+        CheckConstraint(
+            "source <> 'auto' OR appointment_id IS NOT NULL", name="auto_has_appointment"
+        ),
+        # At most one active automatic charge per client and appointment.
+        Index(
+            "uq_charges_active_auto",
+            "account_id",
+            "appointment_id",
+            "client_id",
+            unique=True,
+            postgresql_where=text("source = 'auto' AND status = 'active'"),
+        ),
     )
 
     client_id: Mapped[uuid.UUID]
@@ -223,6 +237,10 @@ class Charge(VoidableRecord):
     due_date: Mapped[date | None]
     period_start: Mapped[date | None]
     period_end: Mapped[date | None]
+    # "auto" is written only by app.auto_charges.
+    source: Mapped[str] = mapped_column(
+        String(20), default="manual", server_default="manual"
+    )
 
 
 class Payment(VoidableRecord):

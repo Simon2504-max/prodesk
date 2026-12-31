@@ -319,6 +319,7 @@ class ChargeOut(BaseModel):
     due_date: date | None
     period_start: date | None
     period_end: date | None
+    source: Literal["manual", "auto"]
     status: Literal["active", "void"]
     voided_at: datetime | None
     created_at: datetime

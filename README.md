@@ -112,10 +112,10 @@ tokens and safer storage are required before real users.
 | `/services` | Same operations; fields: `name`, `default_price_agorot` |
 | `POST /appointments` | Create an appointment: `starts_at`, `ends_at`, optional `title`, `service_id`, `note` |
 | `GET /appointments?from=...&to=...` | List the appointments that overlap a period of at most 92 days, by start time: `limit`, `offset`, `include_cancelled` |
-| `GET /appointments/{id}` | Read one appointment with its attendees |
+| `GET /appointments/{id}` | Read one appointment with its attendees; `charge_id` is the active automatic charge of each |
 | `PATCH /appointments/{id}` | Change only the fields sent; `null` clears an optional field |
 | `POST /appointments/{id}/cancel`, `POST /appointments/{id}/uncancel` | Cancel, or schedule again |
-| `POST /appointments/{id}/attendees` | Add a client: `client_id` (200 instead of 201 if already added) |
+| `POST /appointments/{id}/attendees` | Add a client: `client_id` (200 instead of 201 if already added); creates the automatic charge |
 | `PATCH /appointments/{id}/attendees/{client_id}` | Set `attendance`: `expected`, `present` or `absent` |
 | `DELETE /appointments/{id}/attendees/{client_id}` | Remove an attendee whose attendance is `expected` |
 | `POST /charges` | Record what a client owes: `client_id`, `description`, `amount_agorot`, optional `service_id`, `appointment_id`, `due_date`, `period_start`, `period_end` |
@@ -158,6 +158,23 @@ payment. It is `overdue` from the day after its `due_date`, Israel time, while s
 Dates are written `2026-01-31`. `paid_on` is at most tomorrow (UTC). `due_from` and `due_to`
 are both included, and leave out charges without a due date. Void charges and payments never
 count in balances.
+
+#### Automatic charges
+Adding a client to an appointment whose service has a price creates the charge (`source` is
+`auto`): the service's name and price at that moment, due on the day of the appointment in
+Israel. These charges then follow the bookings, in the same database transaction:
+- Marking the client absent, removing the client, cancelling the appointment, or removing its
+  service voids the charge. Coming back from any of these creates a new one.
+- A new service changes the service, description and amount. A new date changes only the due date,
+  so an amount edited by hand stays.
+- **A charge with an active payment is never voided or changed**: review it yourself.
+- A charge voided by hand does not come back when the client is marked present or the appointment
+  moves. It does after absent then present, or after cancelling and uncancelling.
+- An archived client never gets a new automatic charge. Manual charges are never touched, and do
+  not prevent the automatic one.
+
+Bookings made before this feature get no charge. Downgrading migration 0005 keeps every charge,
+but the automatic ones become manual for good and stop following the bookings.
 
 ### Sensitive data
 **Do not put sensitive data in `title`, `description`, `note` or `method`**: no card, bank account or

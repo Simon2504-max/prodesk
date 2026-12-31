@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from app import charges
 from app.models import Charge
 
 PAST, FUTURE = "2020-01-01", "2999-01-01"
@@ -73,6 +74,8 @@ def test_totals(api: TestClient, new_client: Callable, add: Callable) -> None:
             "total_paid_agorot": 15_500,
             "remaining_agorot": 14_800,
             "overdue_agorot": 7_500,
+            "due_now_agorot": 7_800,
+            "upcoming_agorot": 7_000,
             "active_charge_count": 4,
         }
     ]
@@ -93,6 +96,48 @@ def test_void_records_never_count(
     assert (row["total_due_agorot"], row["total_paid_agorot"]) == (1_000, 0)
     assert (row["remaining_agorot"], row["overdue_agorot"]) == (1_000, 1_000)
     assert row["active_charge_count"] == 1
+
+
+@pytest.mark.parametrize(
+    ("due", "overdue", "due_now", "upcoming"),
+    [
+        ("2026-07-14", 700, 700, 0),
+        ("2026-07-15", 0, 700, 0),
+        ("2026-07-16", 0, 0, 700),
+        (None, 0, 700, 0),
+    ],
+)
+def test_what_remains_is_due_now_or_upcoming(
+    api: TestClient,
+    new_client: Callable,
+    add: Callable,
+    monkeypatch: pytest.MonkeyPatch,
+    due: str | None,
+    overdue: int,
+    due_now: int,
+    upcoming: int,
+) -> None:
+    monkeypatch.setattr(charges, "utc_now", lambda: datetime(2026, 7, 15, 12, tzinfo=UTC))
+    client_id = new_client()
+    part_paid = add(client_id, 1_000, paid=300, due=due)
+    api.post(f"/payments/{pay(api, part_paid, 200)}/void")
+    api.post(f"{add(client_id, 9_000, due=due)}/void")
+
+    (row,) = balances(api)
+
+    assert (row["due_now_agorot"], row["upcoming_agorot"]) == (due_now, upcoming)
+    assert row["overdue_agorot"] == overdue
+    assert row["due_now_agorot"] + row["upcoming_agorot"] == row["remaining_agorot"] == 700
+
+
+def test_a_client_with_only_upcoming_charges_still_owes(
+    api: TestClient, new_client: Callable, add: Callable
+) -> None:
+    add(new_client(), 1_000, due=FUTURE)
+
+    (row,) = balances(api, only_unpaid=True)
+
+    assert (row["due_now_agorot"], row["upcoming_agorot"]) == (0, 1_000)
 
 
 def test_only_clients_with_a_charge_are_listed(
@@ -158,7 +203,8 @@ def test_large_totals_stay_whole_numbers(
 
     # Above the largest 32-bit integer.
     assert row["total_due_agorot"] == row["remaining_agorot"] == 3_000_000_000
-    assert type(row["total_due_agorot"]) is int
+    assert type(row["total_due_agorot"]) is type(row["due_now_agorot"]) is int
+    assert row["due_now_agorot"] == 3_000_000_000
 
 
 @pytest.mark.parametrize(

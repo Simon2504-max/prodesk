@@ -446,6 +446,11 @@ form .primary {
   background: var(--color-chip-late);
 }
 
+.chip-upcoming {
+  color: var(--color-on-chip-upcoming);
+  background: var(--color-chip-upcoming);
+}
+
 .chip-void {
   color: var(--color-on-chip-void);
   background: var(--color-chip-void);
@@ -727,6 +732,11 @@ h2 {
   margin-block-start: var(--space-2);
 }
 
+/* The sign never goes to the next line without its amount. */
+.money {
+  white-space: nowrap;
+}
+
 .totals {
   display: flex;
   flex-wrap: wrap;
@@ -747,6 +757,33 @@ h2 {
   margin: 0;
   font-size: 1.25rem;
   font-weight: 700;
+}
+
+.totals .total-main dd {
+  font-size: 1.75rem;
+}
+
+/* Not owed yet: it must not look like the amounts that are. */
+.totals .quiet dd {
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.quiet {
+  color: var(--color-text-muted);
+}
+
+.charges h2,
+.charges .subtotal {
+  margin-block: 0 var(--space-2);
+}
+
+.charges .subtotal {
+  font-weight: 700;
+}
+
+.charges.quiet .subtotal {
+  font-weight: 400;
 }
 
 .chips {

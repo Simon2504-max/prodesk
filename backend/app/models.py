@@ -130,6 +130,7 @@ class Appointment(AccountRecord):
 
     # Without its own index: the one above already starts with the account.
     account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("accounts.id"))
+    # Null only for the appointments saved before app.schemas required a service.
     service_id: Mapped[uuid.UUID | None]
     title: Mapped[str | None] = mapped_column(String(100))
     starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
@@ -137,6 +138,18 @@ class Appointment(AccountRecord):
     note: Mapped[str | None] = mapped_column(String(500))
     status: Mapped[str] = mapped_column(String(20), default="scheduled")
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    # Read only: service_id is always set explicitly. Never joined by default, because
+    # PostgreSQL refuses to lock a row together with an optional join.
+    service: Mapped[Service | None] = relationship(viewonly=True)
+
+    @property
+    def service_name(self) -> str | None:
+        return None if self.service is None else self.service.name
+
+    @property
+    def display_title(self) -> str | None:
+        return self.title or self.service_name
 
 
 class AppointmentAttendee(Base):

@@ -2,7 +2,9 @@
 
 import os
 import secrets
+import uuid
 from collections.abc import Callable, Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 
 import psycopg
@@ -17,6 +19,7 @@ from sqlalchemy.orm import Session
 from app.config import Settings, get_settings
 from app.db import build_engine, get_session
 from app.main import app
+from app.models import Appointment
 
 # Set before anything reads the cached settings: from here on, every code path in the
 # test process points to the "<POSTGRES_DB>_test" database and uses a throwaway key.
@@ -126,6 +129,22 @@ def api(client: TestClient, register: Callable, login: Callable) -> TestClient:
     register()
     client.headers.update(login())
     return client
+
+
+@pytest.fixture
+def legacy_id(api: TestClient, db: Session) -> str:
+    """An appointment saved before the service was required: the API creates none now."""
+    now = datetime.now(UTC)
+    appointment = Appointment(
+        account_id=uuid.UUID(api.get("/me").json()["account"]["id"]),
+        starts_at=datetime(2026, 3, 10, 8, tzinfo=UTC),
+        ends_at=datetime(2026, 3, 10, 9, tzinfo=UTC),
+        created_at=now,
+        updated_at=now,
+    )
+    db.add(appointment)
+    db.commit()
+    return str(appointment.id)
 
 
 @pytest.fixture

@@ -2,7 +2,7 @@ import { getPrivate, patchPrivate, postPrivate } from "./client";
 import { allPages } from "./records";
 
 /** The most the API returns in one call. */
-export const CHARGES_PAGE_SIZE = 100;
+const PAGE_SIZE = 100;
 
 /** What the user can still edit later. The names are the API's: they are sent as they are. */
 export interface ChargeValues {
@@ -25,6 +25,8 @@ export interface Charge extends NewCharge {
   remaining_agorot: number;
   payment_status: "unpaid" | "partial" | "paid";
   overdue: boolean;
+  /** Due after today. Only about the date: it can also be paid, or void. */
+  upcoming: boolean;
   /** Automatic charges are created by the API when a client is added to a session. */
   source: "manual" | "auto";
   status: "active" | "void";
@@ -51,7 +53,11 @@ export interface Balance {
   client_name: string;
   total_paid_agorot: number;
   remaining_agorot: number;
+  /** A part of what is due now. */
   overdue_agorot: number;
+  /** Together, these two are what remains. */
+  due_now_agorot: number;
+  upcoming_agorot: number;
 }
 
 // The ids can come from the address bar: each must stay one segment of the path.
@@ -59,29 +65,25 @@ const one = (id: string) => `/charges/${encodeURIComponent(id)}`;
 
 /** Every client with an active charge, the most overdue first: the totals need them all. */
 export function listBalances(onlyUnpaid: boolean): Promise<Balance[]> {
-  return allPages(CHARGES_PAGE_SIZE, async (offset) => {
+  return allPages(PAGE_SIZE, async (offset) => {
     const page = await getPrivate<Balance[]>(
-      `/balances?only_unpaid=${onlyUnpaid}&limit=${CHARGES_PAGE_SIZE}&offset=${offset}`,
+      `/balances?only_unpaid=${onlyUnpaid}&limit=${PAGE_SIZE}&offset=${offset}`,
     );
     return page.map((balance) => ({ ...balance, id: balance.client_id }));
   });
 }
 
-interface ChargeListOptions {
-  clientId: string;
-  includeVoid: boolean;
-  offset: number;
-}
-
-/** One page of the charges of a client, by due date. */
-export function listCharges({ clientId, includeVoid, offset }: ChargeListOptions) {
-  const query = new URLSearchParams({
-    client_id: clientId,
-    include_void: String(includeVoid),
-    limit: String(CHARGES_PAGE_SIZE),
-    offset: String(offset),
+/** Every charge of a client, by due date: the subtotals need them all. */
+export function listCharges(clientId: string, includeVoid: boolean): Promise<Charge[]> {
+  return allPages(PAGE_SIZE, (offset) => {
+    const query = new URLSearchParams({
+      client_id: clientId,
+      include_void: String(includeVoid),
+      limit: String(PAGE_SIZE),
+      offset: String(offset),
+    });
+    return getPrivate<Charge[]>(`/charges?${query}`);
   });
-  return getPrivate<Charge[]>(`/charges?${query}`);
 }
 
 export function getCharge(id: string): Promise<ChargeDetail> {

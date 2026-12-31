@@ -39,8 +39,12 @@ def service_id(api: TestClient) -> str:
 
 
 @pytest.fixture
-def appointment_id(api: TestClient) -> str:
-    body = {"starts_at": "2026-03-10T08:00:00Z", "ends_at": "2026-03-10T09:00:00Z"}
+def appointment_id(api: TestClient, service_id: str) -> str:
+    body = {
+        "service_id": service_id,
+        "starts_at": "2026-03-10T08:00:00Z",
+        "ends_at": "2026-03-10T09:00:00Z",
+    }
     return api.post("/appointments", json=body).json()["id"]
 
 
@@ -74,6 +78,7 @@ def test_create_and_read(api: TestClient, create: Callable, client_id: str) -> N
         "remaining_agorot": 15_000,
         "payment_status": "unpaid",
         "overdue": False,
+        "upcoming": False,
         "due_date": None,
         "period_start": None,
         "period_end": None,
@@ -388,6 +393,34 @@ def test_overdue_uses_the_date_in_israel(
 
     assert create(due_date=str(today))["overdue"] is False
     assert create(due_date=str(today - timedelta(days=1)))["overdue"] is True
+
+
+@pytest.mark.parametrize(
+    ("now", "today"),
+    [
+        (datetime(2026, 1, 15, 21, 59, tzinfo=UTC), date(2026, 1, 15)),
+        (datetime(2026, 1, 15, 22, 0, tzinfo=UTC), date(2026, 1, 16)),
+        (datetime(2026, 7, 15, 20, 59, tzinfo=UTC), date(2026, 7, 15)),
+        (datetime(2026, 7, 15, 21, 0, tzinfo=UTC), date(2026, 7, 16)),
+    ],
+)
+def test_upcoming_starts_tomorrow_in_israel(
+    api: TestClient, create: Callable, at: Callable, now: datetime, today: date
+) -> None:
+    at(now)
+    tomorrow = create(due_date=str(today + timedelta(days=1)))
+
+    assert tomorrow["upcoming"] is True
+    assert api.get(f"/charges/{tomorrow['id']}").json()["upcoming"] is True
+    for due_date in (str(today), str(today - timedelta(days=1)), None):
+        assert create(due_date=due_date)["upcoming"] is False
+    # Only the date counts, even once the charge is paid or void.
+    payment = {"amount_agorot": tomorrow["amount_agorot"], "paid_on": str(today)}
+    assert api.post(f"/charges/{tomorrow['id']}/payments", json=payment).status_code == 201
+    void = create(due_date=str(today + timedelta(days=1)))
+    api.post(f"/charges/{void['id']}/void")
+    shown = api.get("/charges", params={"include_void": True}).json()
+    assert {c["id"] for c in shown if c["upcoming"]} == {tomorrow["id"], void["id"]}
 
 
 def test_list_is_sorted_by_due_date_then_id(api: TestClient, create: Callable) -> None:

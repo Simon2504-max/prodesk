@@ -24,19 +24,21 @@ it("reads every page of the balances, in the order of the API", async () => {
   expect(found.map(({ client_id }) => client_id)).toEqual(rows.map(({ client_id }) => client_id));
 });
 
-it("asks for one page of the charges of a client", async () => {
+it("reads every page of the charges of a client, in the order of the API", async () => {
+  const rows = Array.from({ length: 130 }, (_, n) => charge({ id: `h${n}` }));
   let asked = new URLSearchParams();
-  fakeApi({
+  const fake = fakeApi({
     "GET /charges": (url) => {
       asked = url.searchParams;
-      return json(200, [charge()]);
+      const offset = Number(asked.get("offset"));
+      return json(200, rows.slice(offset, offset + 100));
     },
   });
 
-  await expect(
-    listCharges({ clientId: "c1", includeVoid: false, offset: 100 }),
-  ).resolves.toHaveLength(1);
+  const found = await listCharges("c1", false);
 
+  expect(found.map(({ id }) => id)).toEqual(rows.map(({ id }) => id));
+  expect(fake).toHaveBeenCalledTimes(2);
   expect(Object.fromEntries(asked)).toEqual({
     client_id: "c1",
     include_void: "false",

@@ -37,10 +37,12 @@ def local_today() -> date:
 
 
 class _ComputedColumns:
-    """The only definition of paid, remaining, payment status and overdue."""
+    """The only definition of paid, remaining, payment status, overdue and upcoming."""
 
     def __init__(self, account_id: uuid.UUID) -> None:
         self._account_id = account_id
+        # Read once, so that a charge is never both overdue and upcoming.
+        today = local_today()
         self._payments = (
             select(Payment.charge_id, func.sum(Payment.amount_agorot).label("paid"))
             .where(Payment.account_id == account_id, Payment.status == "active")
@@ -57,10 +59,12 @@ class _ComputedColumns:
             and_(
                 Charge.status == "active",
                 self.remaining > 0,
-                Charge.due_date < local_today(),
+                Charge.due_date < today,
             ),
             False,
         )
+        # Only about the date: without one, the charge is due now.
+        self.upcoming = func.coalesce(Charge.due_date > today, False)
 
     def select(self, *columns: Any) -> Select:
         return (
@@ -78,6 +82,7 @@ class _ComputedColumns:
             self.remaining.label("remaining_agorot"),
             self.payment_status.label("payment_status"),
             self.overdue.label("overdue"),
+            self.upcoming.label("upcoming"),
         )
 
 
@@ -268,6 +273,12 @@ def list_balances(
             total(computed.paid).label("total_paid_agorot"),
             remaining.label("remaining_agorot"),
             overdue.label("overdue_agorot"),
+            total(case((computed.upcoming, 0), else_=computed.remaining)).label(
+                "due_now_agorot"
+            ),
+            total(case((computed.upcoming, computed.remaining), else_=0)).label(
+                "upcoming_agorot"
+            ),
             func.count().label("active_charge_count"),
         )
         .join(

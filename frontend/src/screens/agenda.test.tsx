@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { getToken } from "../auth/session";
 import { he } from "../i18n/he";
 import { address, openLoggedIn } from "../test/app";
-import { session } from "../test/appointments";
+import { attendee, DANA, NOAM, session } from "../test/appointments";
 import { json } from "../test/fakes";
 
 const RAW = "raw server text";
@@ -79,12 +79,36 @@ it("shows each session on the day it starts, in Israel time", async () => {
   expect(asked.get("to")).toBe("2027-01-09T22:00:00Z");
 });
 
-it("marks a cancelled session with an icon and a text", async () => {
-  openLoggedIn(WEEK, {
-    "GET /appointments": () => json(200, [session({ status: "cancelled" })]),
-  });
+it("shows the name of the service when there is no title, and who takes part", async () => {
+  const people = ["Dana Demo", "Noam Demo", "נועה", "Ziv Demo", "Zoe Demo"].map((name, n) =>
+    attendee({ ...DANA, id: `c${n}`, name }),
+  );
+  const untitled = { title: null, service_name: "Demo lesson" };
+  const week = json(200, [
+    session({ id: "none", ...untitled }),
+    session({ id: "three", ...untitled, attendees: people.slice(0, 3) }),
+    session({ id: "five", title: "Own title", attendees: people }),
+  ]);
+  openLoggedIn(WEEK, { "GET /appointments": () => week });
+
+  const [none, three, five] = within(await day("03.01.2027")).getAllByRole("link");
+  expect(none?.textContent.trim()).toBe("10:00–11:00 Demo lesson");
+  expect(three).toHaveTextContent("Demo lessonDana Demo, Noam Demo, נועה");
+  expect(three).not.toHaveTextContent("+");
+  expect(five).toHaveTextContent("Own titleDana Demo, Noam Demo, נועה +2");
+  expect(five).not.toHaveTextContent("Ziv Demo");
+  expect(within(five as HTMLElement).getByText("נועה").tagName).toBe("BDI");
+  expect(within(five as HTMLElement).getByText("+2")).toHaveAttribute("dir", "ltr");
+});
+
+it("marks a cancelled session with an icon and a text, and keeps its names", async () => {
+  const cancelled = session({ status: "cancelled", attendees: [attendee(NOAM)] });
+  const week = json(200, [cancelled]);
+  openLoggedIn(WEEK, { "GET /appointments": () => week });
 
   const card = within(await day("03.01.2027")).getByRole("link");
+  expect(card).toHaveClass("cancelled");
+  expect(card).toHaveTextContent(NOAM.name);
   const chip = within(card).getByText(he.agenda.cancelled);
   expect(chip).toBeVisible();
   expect(chip.querySelector("svg")).toHaveAttribute("aria-hidden", "true");

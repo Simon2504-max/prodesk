@@ -212,7 +212,7 @@ class ServiceOut(RecordOut):
 
 class AppointmentCreate(RequestModel):
     title: RecordName | None = None
-    service_id: uuid.UUID | None = None
+    service_id: uuid.UUID
     starts_at: UtcDatetime
     ends_at: UtcDatetime
     note: Note | None = None
@@ -220,7 +220,7 @@ class AppointmentCreate(RequestModel):
 
 class AppointmentUpdate(UpdateModel):
     title: RecordName | None = None
-    service_id: uuid.UUID | None = None
+    service_id: uuid.UUID = None
     starts_at: UtcDatetime = None
     ends_at: UtcDatetime = None
     note: Note | None = None
@@ -237,7 +237,11 @@ class AppointmentOut(BaseModel):
 
     id: uuid.UUID
     service_id: uuid.UUID | None
+    # Null for an old appointment without a service.
+    service_name: str | None
     title: str | None
+    # The title, or else the name of the service.
+    display_title: str | None
     starts_at: datetime
     ends_at: datetime
     note: str | None
@@ -266,6 +270,18 @@ class AttendeeOut(BaseModel):
     charge_id: uuid.UUID | None
     created_at: datetime
     updated_at: datetime
+
+
+class AttendeeSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    client_id: uuid.UUID
+    client_name: str
+    attendance: Attendance
+
+
+class AppointmentListItem(AppointmentOut):
+    attendees: list[AttendeeSummary]
 
 
 class AppointmentDetail(AppointmentOut):
@@ -316,6 +332,8 @@ class ChargeOut(BaseModel):
     remaining_agorot: int
     payment_status: PaymentStatus
     overdue: bool
+    # The due date is after today, whatever is paid.
+    upcoming: bool
     due_date: date | None
     period_start: date | None
     period_end: date | None
@@ -364,5 +382,9 @@ class BalanceOut(BaseModel):
     total_due_agorot: int
     total_paid_agorot: int
     remaining_agorot: int
+    # A part of what is due now.
     overdue_agorot: int
+    # Together, these two are what remains. Without a due date, a charge is due now.
+    due_now_agorot: int
+    upcoming_agorot: int
     active_charge_count: int

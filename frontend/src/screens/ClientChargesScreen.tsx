@@ -1,12 +1,12 @@
 import { Link, useParams, useSearchParams } from "react-router";
-import { type Charge, CHARGES_PAGE_SIZE, listCharges } from "../api/charges";
+import { type Charge, listCharges } from "../api/charges";
 import { type Client, clients } from "../api/records";
 import { AddIcon } from "../components/icons";
 import { Loader } from "../components/Loader";
 import { AmountLine, Money } from "../components/Money";
-import { PagedCards } from "../components/PagedCards";
 import { ArchivedChip, ChargeChips } from "../components/StatusChip";
 import { formatDay } from "../format/datetime";
+import { sumAgorot } from "../format/money";
 import { useStrings } from "../i18n";
 
 export function ClientChargesScreen() {
@@ -62,24 +62,67 @@ function ClientCharges({ client }: { client: Client }) {
         {payments.showVoid}
       </label>
       {/* The key starts a new list, so a late answer to the other filter is ignored. */}
-      <PagedCards
-        key={String(includeVoid)}
-        pageSize={CHARGES_PAGE_SIZE}
-        list={(offset) => listCharges({ clientId: client.id, includeVoid, offset })}
-        empty={
-          <div className="empty">
-            <p>{payments.noCharges}</p>
-            {!archived && (
-              <Link to={newCharge} className="button">
-                {payments.addCharge}
-              </Link>
-            )}
-          </div>
+      <Loader key={String(includeVoid)} load={() => listCharges(client.id, includeVoid)}>
+        {(charges) =>
+          charges.length > 0 ? (
+            <Charges charges={charges} />
+          ) : (
+            <div className="empty">
+              <p>{payments.noCharges}</p>
+              {!archived && (
+                <Link to={newCharge} className="button">
+                  {payments.addCharge}
+                </Link>
+              )}
+            </div>
+          )
         }
-      >
-        {(charge) => <ChargeCard charge={charge} />}
-      </PagedCards>
+      </Loader>
     </>
+  );
+}
+
+function Charges({ charges }: { charges: Charge[] }) {
+  const { payments } = useStrings();
+  const upcoming = charges.filter((charge) => charge.upcoming);
+  return (
+    <>
+      <ChargeSection
+        heading={payments.dueNow}
+        charges={charges.filter((charge) => !charge.upcoming)}
+      />
+      {upcoming.length > 0 && <ChargeSection heading={payments.upcoming} charges={upcoming} quiet />}
+    </>
+  );
+}
+
+interface SectionProps {
+  heading: string;
+  charges: Charge[];
+  quiet?: boolean;
+}
+
+function ChargeSection({ heading, charges, quiet = false }: SectionProps) {
+  const { payments } = useStrings();
+  // Something can remain on a void charge, but nobody owes it.
+  const owed = charges.filter(({ status }) => status === "active");
+  const subtotal = sumAgorot(owed.map((charge) => charge.remaining_agorot));
+  return (
+    <section className={quiet ? "charges quiet" : "charges"} aria-label={heading}>
+      <h2>{heading}</h2>
+      <div className="subtotal">
+        <AmountLine label={payments.subtotal} agorot={subtotal} />
+      </div>
+      {charges.length > 0 && (
+        <ul className="cards">
+          {charges.map((charge) => (
+            <li key={charge.id}>
+              <ChargeCard charge={charge} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 

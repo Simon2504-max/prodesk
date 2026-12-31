@@ -2,11 +2,11 @@ import type { Appointment } from "../api/appointments";
 import { toLocal } from "../format/datetime";
 import { useStrings } from "../i18n";
 
-/** The API accepts a session without a title. */
-export function SessionTitle({ title }: Pick<Appointment, "title">) {
+/** An old session can have neither a title nor a service. */
+export function SessionTitle({ display_title }: Pick<Appointment, "display_title">) {
   const { agenda } = useStrings();
   // Typed by the user in any language: isolate its direction.
-  return <bdi>{title ?? agenda.untitled}</bdi>;
+  return <bdi>{display_title ?? agenda.untitled}</bdi>;
 }
 
 export function SessionTime({ starts_at, ends_at }: Pick<Appointment, "starts_at" | "ends_at">) {

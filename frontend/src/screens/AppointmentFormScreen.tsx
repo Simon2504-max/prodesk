@@ -15,7 +15,7 @@ import type { ListState } from "../components/RecordList";
 import { ValidatedForm } from "../components/ValidatedForm";
 import { addDays, isDate, today, weekStart } from "../format/datetime";
 import { useStrings } from "../i18n";
-import { checkTitle, periodFields, readPeriod } from "../records/appointmentValidation";
+import { checkService, checkTitle, periodFields, readPeriod } from "../records/appointmentValidation";
 import { checkNote } from "../records/validation";
 
 export function NewAppointmentScreen() {
@@ -90,11 +90,19 @@ function AppointmentForm({ session, choices, firstDate }: FormProps) {
   const [checked, setChecked] = useState(false);
 
   const { period, problems: periodProblems } = readPeriod(when, session);
-  const problems = { title: checkTitle(title), note: checkNote(note), ...periodProblems };
+  const problems = {
+    service: checkService(serviceId),
+    title: checkTitle(title),
+    note: checkNote(note),
+    ...periodProblems,
+  };
   const saved = session && periodFields(session);
+  const booked = session !== null && session.attendees.length > 0;
+  // Choosing the service of an old session creates charges, instead of changing them.
+  const old = booked && session.service_id === null;
   const chargesFollow =
-    session !== null &&
-    session.attendees.length > 0 &&
+    booked &&
+    !old &&
     (serviceId !== (session.service_id ?? "") ||
       when.date !== saved?.date ||
       when.startTime !== saved.startTime);
@@ -106,27 +114,45 @@ function AppointmentForm({ session, choices, firstDate }: FormProps) {
   async function send() {
     if (!period) throw new Error("The period was not validated");
     const values = {
-      title: title.trim(),
-      service_id: serviceId || null,
+      service_id: serviceId,
       ...period,
       note: note.trim() || null,
     };
+    const typedTitle = title.trim();
     let id: string;
     if (session) {
       id = session.id;
-      const changes = changedFields<AppointmentValues>(session, values);
+      const changes = changedFields<AppointmentValues>(session, {
+        ...values,
+        title: typedTitle || null,
+      });
       if (Object.keys(changes).length > 0) await updateAppointment(id, changes);
     } else {
-      ({ id } = await createAppointment(values));
+      ({ id } = await createAppointment(typedTitle ? { ...values, title: typedTitle } : values));
     }
     const state: ListState = { saved: true };
     // Replaces the form, so that going back does not open it again.
     await navigate(`/agenda/${id}`, { state, replace: true });
   }
 
+  const heading = <h1>{session ? strings.agenda.edit : strings.agenda.add}</h1>;
+  if (choices.length === 0) {
+    return (
+      <>
+        {heading}
+        <div className="empty">
+          <p>{strings.agenda.noActiveServices}</p>
+          <Link to="/services" className="button">
+            {strings.agenda.toServices}
+          </Link>
+        </div>
+      </>
+    );
+  }
+
   return (
     <>
-      <h1>{session ? strings.agenda.edit : strings.agenda.add}</h1>
+      {heading}
       <ValidatedForm
         submitLabel={strings.records.save}
         sendingLabel={strings.records.saving}
@@ -137,28 +163,31 @@ function AppointmentForm({ session, choices, firstDate }: FormProps) {
         send={send}
       >
         <FormField
-          label={strings.fields.title}
-          error={error("title")}
-          name="title"
-          autoComplete="off"
-          required
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-        />
-        <FormField
           kind="select"
           label={strings.fields.service}
+          error={error("service")}
           name="service"
+          required
           value={serviceId}
           onChange={(event) => setServiceId(event.target.value)}
         >
-          <option value="">{strings.agenda.noService}</option>
+          <option value="">{strings.agenda.chooseService}</option>
           {choices.map(({ id, name }) => (
             <option key={id} value={id}>
               {name}
             </option>
           ))}
         </FormField>
+        <FormField
+          label={strings.fields.title}
+          error={error("title")}
+          name="title"
+          autoComplete="off"
+          // What the session is called when this stays empty.
+          placeholder={choices.find(({ id }) => id === serviceId)?.name}
+          value={title}
+          onChange={(event) => setTitle(event.target.value)}
+        />
         <FormField
           label={strings.fields.date}
           error={error("date")}
@@ -198,6 +227,7 @@ function AppointmentForm({ session, choices, firstDate }: FormProps) {
         </label>
         {/* Always present: screen readers announce changes inside an existing region. */}
         <p role="status" aria-live="polite" className="hint">
+          {old && strings.agenda.oldSessionCharges}
           {chargesFollow && strings.agenda.chargesFollow}
         </p>
         <FormField

@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { getToken } from "../auth/session";
@@ -25,9 +25,14 @@ const save = async (user: UserEvent) =>
 const set = async (label: string, value: string) =>
   fireEvent.change(await field(label), { target: { value } });
 
-const active = { "GET /services": () => json(200, [LESSON]) };
+const WORKSHOP = { ...LESSON, id: "s2", name: "Demo workshop" };
+const active = {
+  "GET /services": () => json(200, [LESSON, WORKSHOP]),
+  "GET /services/s1": () => json(200, LESSON),
+};
 
 async function fill(user: UserEvent) {
+  await user.selectOptions(await field(he.fields.service), LESSON.name);
   await user.type(await field(he.fields.title), "  Demo session ");
   await set(he.fields.startTime, "10:00");
   await set(he.fields.endTime, "11:00");
@@ -44,7 +49,6 @@ it("creates a session and opens it", async () => {
   // The first day of the week that was on the screen.
   expect(await field(he.fields.date)).toHaveValue("2027-01-10");
   await fill(user);
-  await user.selectOptions(await field(he.fields.service), LESSON.name);
   await set(he.fields.date, "2027-07-04");
   await user.type(await field(he.fields.note), "Demo note");
   await save(user);
@@ -62,7 +66,7 @@ it("creates a session and opens it", async () => {
   ]);
 });
 
-it("proposes today in the current week, and sends empty optional fields as null", async () => {
+it("proposes today in the current week, and sends no title when it is empty", async () => {
   const { user, fake } = openLoggedIn("/agenda/new", {
     ...active,
     "POST /appointments": () => json(409, { detail: RAW }),
@@ -70,18 +74,50 @@ it("proposes today in the current week, and sends empty optional fields as null"
 
   expect(await field(he.fields.date)).toHaveValue("2027-01-05");
   await fill(user);
+  await set(he.fields.title, "   ");
   await save(user);
 
   expect(await screen.findByText(he.errors.conflict)).toBeVisible();
   expect(sent(fake, "POST")).toEqual([
     {
-      title: "Demo session",
-      service_id: null,
+      service_id: "s1",
       starts_at: "2027-01-05T08:00:00Z",
       ends_at: "2027-01-05T09:00:00Z",
       note: null,
     },
   ]);
+});
+
+it("puts the service first, and shows its name as the title that will be used", async () => {
+  const { user } = openLoggedIn(NEW, active);
+
+  const service = await field(he.fields.service);
+  const title = await field(he.fields.title);
+  const position = service.compareDocumentPosition(title);
+  expect(position & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(service).toBeRequired();
+  expect(title).not.toBeRequired();
+  expect(title).not.toHaveAttribute("placeholder");
+
+  await user.selectOptions(service, LESSON.name);
+  expect(title).toHaveAttribute("placeholder", LESSON.name);
+  await user.selectOptions(service, WORKSHOP.name);
+  expect(title).toHaveAttribute("placeholder", WORKSHOP.name);
+  expect(title).toHaveValue("");
+});
+
+it.each([
+  ["a new session", NEW],
+  ["an old session", EDIT],
+])("leads to the services when %s has none to choose", async (_, path) => {
+  const old = json(200, session());
+  const none = json(200, []);
+  openLoggedIn(path, { "GET /services": () => none, "GET /appointments/a1": () => old });
+
+  const empty = (await screen.findByText(he.agenda.noActiveServices)).parentElement as HTMLElement;
+  expect(within(empty).getByRole("link")).toHaveAttribute("href", "/services");
+  expect(screen.queryByLabelText(he.fields.service)).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: he.records.save })).not.toBeInTheDocument();
 });
 
 it("shows every problem next to its field, without calling the API", async () => {
@@ -91,15 +127,15 @@ it("shows every problem next to its field, without calling the API", async () =>
   await set(he.fields.note, "x".repeat(501));
   await save(user);
 
-  expect(await field(he.fields.title)).toHaveAccessibleDescription(he.validation.titleRequired);
+  const service = await field(he.fields.service);
+  expect(service).toHaveAccessibleDescription(he.validation.serviceRequired);
   expect(await field(he.fields.date)).toHaveAccessibleDescription(he.validation.dateInvalid);
   expect(await field(he.fields.startTime)).toHaveAccessibleDescription(he.validation.timeRequired);
   expect(await field(he.fields.endTime)).toHaveAccessibleDescription(he.validation.timeRequired);
   expect(await field(he.fields.note)).toHaveAccessibleDescription(
     `${he.clients.noteHint} ${he.validation.noteTooLong}`,
   );
-  const title = await field(he.fields.title);
-  await waitFor(() => expect(title).toHaveFocus());
+  await waitFor(() => expect(service).toHaveFocus());
   expect(sent(fake, "POST")).toEqual([]);
 });
 
@@ -144,13 +180,14 @@ it("explains a time that summer time skips", async () => {
 
 const editable = (changes = {}) => ({
   ...active,
-  "GET /appointments/a1": () => json(200, session(changes)),
-  "PATCH /appointments/a1": () => json(200, session(changes)),
+  "GET /appointments/a1": () => json(200, session({ service_id: "s1", ...changes })),
+  "PATCH /appointments/a1": () => json(200, session({ service_id: "s1", ...changes })),
   "GET /clients": () => json(200, []),
 });
 
 it.each([
   ["the title", { title: "New title" }, () => set(he.fields.title, "New title")],
+  ["the title, cleared,", { title: null }, () => set(he.fields.title, "")],
   ["the note", { note: null }, () => set(he.fields.note, "")],
   ["the end", { ends_at: "2027-01-03T10:00:00Z" }, () => set(he.fields.endTime, "12:00")],
   [
@@ -192,6 +229,26 @@ it("keeps an archived service that the session already uses", async () => {
 
   await screen.findByText(he.records.saved);
   expect(sent(fake, "PATCH")).toEqual([{ title: "New title" }]);
+});
+
+it("requires a service to save an old session, and says what that will charge", async () => {
+  const old = session({ attendees: [attendee(DANA)] });
+  const { user, fake } = openLoggedIn(EDIT, { ...editable({ ...old, note: null }) });
+
+  const service = await field(he.fields.service);
+  expect(service).toHaveValue("");
+  expect(screen.getByText(he.agenda.oldSessionCharges)).toBeVisible();
+  await set(he.fields.note, "Demo note");
+  await save(user);
+  expect(service).toHaveAccessibleDescription(he.validation.serviceRequired);
+  expect(sent(fake, "PATCH")).toEqual([]);
+
+  await user.selectOptions(service, LESSON.name);
+  expect(screen.queryByText(he.agenda.chargesFollow)).not.toBeInTheDocument();
+  await save(user);
+
+  await screen.findByText(he.records.saved);
+  expect(sent(fake, "PATCH")).toEqual([{ service_id: "s1", note: "Demo note" }]);
 });
 
 it("does not open the form of a cancelled session", async () => {
@@ -238,7 +295,8 @@ it("disables the button while sending, and ends the session on a 401", async () 
 });
 
 it("says that unpaid charges follow a new service or start, and only then", async () => {
-  const booked = json(200, session({ attendees: [attendee(DANA, "expected", "h1")] }));
+  const attendees = [attendee(DANA, "expected", "h1")];
+  const booked = json(200, session({ service_id: "s1", attendees }));
   const { user } = openLoggedIn(EDIT, { ...active, "GET /appointments/a1": () => booked });
   const note = () => screen.queryByText(he.agenda.chargesFollow);
 
@@ -246,9 +304,9 @@ it("says that unpaid charges follow a new service or start, and only then", asyn
   await user.type(await field(he.fields.title), " changed");
   expect(note()).not.toBeInTheDocument();
 
-  await user.selectOptions(await field(he.fields.service), LESSON.name);
+  await user.selectOptions(await field(he.fields.service), WORKSHOP.name);
   expect(note()).toHaveAttribute("aria-live", "polite");
-  await user.selectOptions(await field(he.fields.service), he.agenda.noService);
+  await user.selectOptions(await field(he.fields.service), LESSON.name);
   expect(note()).not.toBeInTheDocument();
 
   await set(he.fields.startTime, "10:15");
@@ -260,7 +318,7 @@ it("says that unpaid charges follow a new service or start, and only then", asyn
 });
 
 it("says nothing about charges when nobody attends", async () => {
-  const empty = json(200, session());
+  const empty = json(200, session({ service_id: "s1" }));
   openLoggedIn(EDIT, { ...active, "GET /appointments/a1": () => empty });
 
   await set(he.fields.startTime, "10:15");

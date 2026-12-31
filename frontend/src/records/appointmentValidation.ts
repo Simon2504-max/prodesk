@@ -1,8 +1,7 @@
 import { countCharacters, type Problem } from "../auth/validation";
 import { addDays, isDate, toLocal, toUtc } from "../format/datetime";
 
-// These limits mirror the API (backend/app/schemas.py and appointments.py), except that the
-// API also accepts a missing title.
+// These limits mirror the API (backend/app/schemas.py and appointments.py).
 const TITLE_MAX = 100;
 const LONGEST_MS = 24 * 3_600_000;
 
@@ -20,10 +19,14 @@ export interface Period {
 
 type PeriodProblems = Record<"date" | "startTime" | "endTime", Problem>;
 
+/** Without a title, the session shows the name of its service. */
 export function checkTitle(value: string): Problem {
-  const length = countCharacters(value.trim());
-  if (length === 0) return "titleRequired";
-  return length > TITLE_MAX ? "titleTooLong" : null;
+  return countCharacters(value.trim()) > TITLE_MAX ? "titleTooLong" : null;
+}
+
+/** The API refuses a session without a service: it could never be charged. */
+export function checkService(id: string): Problem {
+  return id === "" ? "serviceRequired" : null;
 }
 
 export function periodFields({ starts_at, ends_at }: Period): PeriodFields {

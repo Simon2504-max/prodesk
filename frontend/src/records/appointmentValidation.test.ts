@@ -1,17 +1,22 @@
 import { expect, it } from "vitest";
-import { checkTitle, periodFields, readPeriod } from "./appointmentValidation";
+import { checkService, checkTitle, periodFields, readPeriod } from "./appointmentValidation";
 
 const FIELDS = { date: "2027-01-03", startTime: "10:00", endTime: "11:00", endsNextDay: false };
 const NONE = { date: null, startTime: null, endTime: null };
 
 it.each([
-  ["", "titleRequired"],
-  ["   ", "titleRequired"],
+  ["", null],
+  ["   ", null],
   ["Demo lesson", null],
   ["🎵".repeat(100), null],
   ["x".repeat(101), "titleTooLong"],
 ])("checks the title %j", (value, problem) => {
   expect(checkTitle(value)).toBe(problem);
+});
+
+it("requires a service", () => {
+  expect(checkService("")).toBe("serviceRequired");
+  expect(checkService("s1")).toBeNull();
 });
 
 it("reads a winter and a summer period", () => {

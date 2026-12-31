@@ -7,10 +7,17 @@ const PAGE_SIZE = 100;
 /** What the user edits. The names are the API's: they are sent as they are. */
 export interface AppointmentValues {
   title: string | null;
+  /** Null only for a session saved before the service was required. */
   service_id: string | null;
   starts_at: string;
   ends_at: string;
   note: string | null;
+}
+
+/** The API requires a service, and names the session after it when there is no title. */
+export interface NewAppointment extends Omit<AppointmentValues, "title"> {
+  title?: string;
+  service_id: string;
 }
 
 export interface Appointment extends AppointmentValues {
@@ -49,7 +56,7 @@ export function getAppointment(id: string): Promise<AppointmentDetail> {
   return getPrivate(one(id));
 }
 
-export function createAppointment(values: AppointmentValues): Promise<Appointment> {
+export function createAppointment(values: NewAppointment): Promise<Appointment> {
   return postPrivate("/appointments", values);
 }
 

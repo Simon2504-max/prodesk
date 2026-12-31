@@ -1,7 +1,8 @@
 """Appointment rules, independent of HTTP. Every operation is scoped to an account.
 
 Every change locks the appointment first, so that concurrent requests on the same
-appointment are applied one after the other.
+appointment are applied one after the other. Automatic charges follow each change, in the
+same transaction: see app.auto_charges.
 """
 
 import logging
@@ -13,7 +14,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app import records
+from app import auto_charges, records
 from app.models import Appointment, AppointmentAttendee, Client, Service
 from app.records import InvalidValue, RuleConflict
 
@@ -46,6 +47,19 @@ def _get_for_change(
     if appointment.status == "cancelled":
         raise RuleConflict(f"Appointment {appointment_id} is cancelled")
     return appointment
+
+
+def _commit_with_charges(
+    db: Session,
+    appointment: Appointment,
+    before: auto_charges.Snapshot,
+    client_id: uuid.UUID | None = None,
+) -> None:
+    """Save the change together with what it does to the automatic charges."""
+    done = auto_charges.sync(db, appointment, before, client_id)
+    db.commit()
+    for action, charge_id in done:
+        logger.info("%s automatic Charge %s", action.value, charge_id)
 
 
 def create(db: Session, account_id: uuid.UUID, values: dict[str, Any]) -> Appointment:
@@ -97,10 +111,16 @@ def update(
     # A service archived later stays on the appointments that already use it.
     if service_id is not None and service_id != appointment.service_id:
         _check_service(db, account_id, service_id)
+    before = None
+    if {"service_id", "starts_at"} & changes.keys():
+        before = auto_charges.snapshot(db, appointment)
     for field, value in changes.items():
         setattr(appointment, field, value)
     appointment.updated_at = datetime.now(UTC)
-    db.commit()
+    if before is None:
+        db.commit()
+    else:
+        _commit_with_charges(db, appointment, before)
     logger.info("Updated Appointment %s", appointment.id)
     return appointment
 
@@ -111,11 +131,12 @@ def set_cancelled(
     """Cancel or uncancel. Repeating the call keeps the first cancellation date."""
     appointment = records.get(db, Appointment, account_id, appointment_id, lock=True)
     if cancelled != (appointment.status == "cancelled"):
+        before = auto_charges.snapshot(db, appointment)
         now = datetime.now(UTC)
         appointment.status = "cancelled" if cancelled else "scheduled"
         appointment.cancelled_at = now if cancelled else None
         appointment.updated_at = now
-        db.commit()
+        _commit_with_charges(db, appointment, before)
         logger.info(
             "%s Appointment %s", "Cancelled" if cancelled else "Uncancelled", appointment.id
         )
@@ -162,7 +183,7 @@ def add_attendee(
     db: Session, account_id: uuid.UUID, appointment_id: uuid.UUID, client_id: uuid.UUID
 ) -> tuple[AppointmentAttendee, bool]:
     """Return the attendee, and whether it was added by this call."""
-    _get_for_change(db, account_id, appointment_id)
+    appointment = _get_for_change(db, account_id, appointment_id)
     client = records.get(db, Client, account_id, client_id)
     attendee = _find_attendee(db, account_id, appointment_id, client_id)
     if attendee is not None:
@@ -179,6 +200,7 @@ def add_attendee(
     )
     if count >= MAX_ATTENDEES:
         raise RuleConflict(f"Appointment {appointment_id} is full")
+    before = auto_charges.snapshot(db, appointment, client_id)
     now = datetime.now(UTC)
     attendee = AppointmentAttendee(
         appointment_id=appointment_id,
@@ -188,7 +210,7 @@ def add_attendee(
         updated_at=now,
     )
     db.add(attendee)
-    db.commit()
+    _commit_with_charges(db, appointment, before, client_id)
     logger.info("Added Client %s to Appointment %s", client_id, appointment_id)
     return attendee, True
 
@@ -200,11 +222,12 @@ def set_attendance(
     client_id: uuid.UUID,
     attendance: str,
 ) -> AppointmentAttendee:
-    _get_for_change(db, account_id, appointment_id)
+    appointment = _get_for_change(db, account_id, appointment_id)
     attendee = _get_attendee(db, account_id, appointment_id, client_id)
+    before = auto_charges.snapshot(db, appointment, client_id)
     attendee.attendance = attendance
     attendee.updated_at = datetime.now(UTC)
-    db.commit()
+    _commit_with_charges(db, appointment, before, client_id)
     logger.info(
         "Set attendance of Client %s in Appointment %s", client_id, appointment_id
     )
@@ -215,12 +238,13 @@ def remove_attendee(
     db: Session, account_id: uuid.UUID, appointment_id: uuid.UUID, client_id: uuid.UUID
 ) -> None:
     """Recorded attendance must first be reset, so that it is never lost by accident."""
-    _get_for_change(db, account_id, appointment_id)
+    appointment = _get_for_change(db, account_id, appointment_id)
     attendee = _get_attendee(db, account_id, appointment_id, client_id)
     if attendee.attendance != "expected":
         raise RuleConflict(
             f"Attendance of Client {client_id} in Appointment {appointment_id} is recorded"
         )
+    before = auto_charges.snapshot(db, appointment, client_id)
     db.delete(attendee)
-    db.commit()
+    _commit_with_charges(db, appointment, before, client_id)
     logger.info("Removed Client %s from Appointment %s", client_id, appointment_id)

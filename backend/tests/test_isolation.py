@@ -232,32 +232,43 @@ def test_attendees_of_another_account_cannot_be_reached(
     )
     # B's archived client must not answer 409, which would reveal that it exists.
     client.post(f"/clients/{b_other}/archive", headers=as_b)
-    a_url, b_url = (
-        "/appointments/"
-        + client.post("/appointments", json=PERIOD, headers=headers).json()["id"]
-        for headers in (as_a, as_b)
-    )
+
+    def add_session(headers: dict) -> str:
+        body = {"name": "Demo", "default_price_agorot": 15_000}
+        service = client.post("/services", json=body, headers=headers).json()
+        body = PERIOD | {"service_id": service["id"]}
+        session = client.post("/appointments", json=body, headers=headers).json()
+        return f"/appointments/{session['id']}"
+
+    a_url, b_url = add_session(as_a), add_session(as_b)
     for url, client_id, headers in ((a_url, a_client, as_a), (b_url, b_client, as_b)):
         response = client.post(
             f"{url}/attendees", json={"client_id": client_id}, headers=headers
         )
         assert response.status_code == 201
-    tables = ("appointments", "appointment_attendees", "clients")
+    # Each booking created a charge, which no attempt may void, change or add to.
+    tables = ("appointments", "appointment_attendees", "clients", "charges")
     before = [all_rows(connection, table) for table in tables]
-    assert [len(rows) for rows in before] == [2, 2, 3]
+    assert [len(rows) for rows in before] == [2, 2, 3, 2]
 
-    present = {"attendance": "present"}
+    present, absent = {"attendance": "present"}, {"attendance": "absent"}
     unknown = str(uuid.uuid4())
     attempts = [
         ("POST", f"{b_url}/attendees", {"client_id": a_client}),
         ("POST", f"{b_url}/attendees", {"client_id": b_client}),
         ("PATCH", f"{b_url}/attendees/{b_client}", present),
+        ("PATCH", f"{b_url}/attendees/{b_client}", absent),
         ("DELETE", f"{b_url}/attendees/{b_client}", None),
+        ("POST", f"{b_url}/cancel", None),
+        ("POST", f"{b_url}/uncancel", None),
+        ("PATCH", b_url, {"service_id": None}),
+        ("PATCH", b_url, {"starts_at": "2020-01-01T08:00:00Z"}),
     ]
     for client_id in (b_client, b_other, unknown):
         attempts += [
             ("POST", f"{a_url}/attendees", {"client_id": client_id}),
             ("PATCH", f"{a_url}/attendees/{client_id}", present),
+            ("PATCH", f"{a_url}/attendees/{client_id}", absent),
             ("DELETE", f"{a_url}/attendees/{client_id}", None),
         ]
     for method, url, body in attempts:
@@ -266,6 +277,15 @@ def test_attendees_of_another_account_cannot_be_reached(
         assert response.json() == {"detail": "Not found"}
 
     assert [all_rows(connection, table) for table in tables] == before
+
+    # What A does in its own session never reaches B's charge.
+    b_charges = client.get("/charges", headers=as_b).json()
+    client.post(f"{a_url}/cancel", headers=as_a)
+    client.post(f"{a_url}/uncancel", headers=as_a)
+    everything = {"include_void": True}
+    assert client.get("/charges", params=everything, headers=as_b).json() == b_charges
+    listed = client.get("/charges", params=everything, headers=as_a).json()
+    assert [charge["client_id"] for charge in listed] == [a_client, a_client]
 
 
 def add_charge(client: TestClient, headers: dict, **values: object) -> dict:

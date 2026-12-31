@@ -251,13 +251,6 @@ it("requires a service to save an old session, and says what that will charge", 
   expect(sent(fake, "PATCH")).toEqual([{ service_id: "s1", note: "Demo note" }]);
 });
 
-it("does not open the form of a cancelled session", async () => {
-  openLoggedIn(EDIT, editable({ status: "cancelled" }));
-
-  expect(await screen.findByText(he.agenda.cancelledHint)).toBeVisible();
-  expect(address()).toBe("/agenda/a1");
-});
-
 it.each([
   [404, he.errors.notFound],
   [409, he.errors.conflict],

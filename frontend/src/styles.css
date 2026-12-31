@@ -569,19 +569,6 @@ h2 {
   color: var(--color-tile-agenda);
 }
 
-.session.cancelled {
-  border-color: var(--color-border);
-  color: var(--color-text-muted);
-  background: var(--color-session-cancelled);
-  box-shadow: none;
-}
-
-.session.cancelled .session-title {
-  font-weight: 400;
-  text-decoration: line-through;
-  color: inherit;
-}
-
 @media (min-width: 60rem) {
   .week {
     grid-template-columns: repeat(7, minmax(0, 1fr));

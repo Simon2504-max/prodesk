@@ -12,7 +12,7 @@ beforeEach(() => {
   startSession(fakeToken());
 });
 
-it("asks for one period, cancelled appointments included", async () => {
+it("asks for one period", async () => {
   let asked = new URLSearchParams();
   fakeApi({
     "GET /appointments": (url) => {
@@ -25,7 +25,6 @@ it("asks for one period, cancelled appointments included", async () => {
 
   expect(Object.fromEntries(asked)).toEqual({
     ...PERIOD,
-    include_cancelled: "true",
     limit: "100",
     offset: "0",
   });

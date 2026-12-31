@@ -4,6 +4,7 @@ import { type Client, clients } from "../api/records";
 import { AddIcon } from "../components/icons";
 import { Loader } from "../components/Loader";
 import { AmountLine, Money } from "../components/Money";
+import { ReviewNote } from "../components/ReviewNote";
 import { ArchivedChip, ChargeChips } from "../components/StatusChip";
 import { formatDay } from "../format/datetime";
 import { sumAgorot } from "../format/money";
@@ -154,6 +155,7 @@ function ChargeCard({ charge }: { charge: Charge }) {
         </p>
       )}
       <ChargeChips charge={charge} />
+      <ReviewNote charge={charge} />
     </Link>
   );
 }

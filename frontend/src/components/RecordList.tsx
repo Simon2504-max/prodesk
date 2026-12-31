@@ -9,6 +9,7 @@ import { ArchivedChip } from "./StatusChip";
 /** Passed by the forms in the navigation state. */
 export interface ListState {
   saved?: boolean;
+  deleted?: boolean;
 }
 
 interface Props<Item> {

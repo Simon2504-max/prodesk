@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   type AppointmentDetail,
   type AppointmentValues,
@@ -48,14 +48,9 @@ export function EditAppointmentScreen() {
         {agenda.backToSession}
       </Link>
       <Loader key={id} load={() => loadForEdit(id)}>
-        {({ session, choices }) =>
-          // The API refuses to change a cancelled session: its own screen explains why.
-          session.status === "cancelled" ? (
-            <Navigate to={`/agenda/${session.id}`} replace />
-          ) : (
-            <AppointmentForm session={session} choices={choices} firstDate="" />
-          )
-        }
+        {({ session, choices }) => (
+          <AppointmentForm session={session} choices={choices} firstDate="" />
+        )}
       </Loader>
     </div>
   );

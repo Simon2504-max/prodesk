@@ -23,16 +23,6 @@ export function ArchivedChip() {
   );
 }
 
-export function CancelledChip() {
-  const { agenda } = useStrings();
-  return (
-    <span className="chip chip-archived">
-      <CancelledIcon />
-      {agenda.cancelled}
-    </span>
-  );
-}
-
 const ATTENDANCE_ICONS = { expected: ExpectedIcon, present: PresentIcon, absent: AbsentIcon };
 
 export function AttendanceChip({ attendance }: { attendance: Attendance }) {

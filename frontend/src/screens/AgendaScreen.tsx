@@ -1,10 +1,10 @@
 import { Fragment } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useLocation, useSearchParams } from "react-router";
 import { type AgendaAppointment, listAppointments } from "../api/appointments";
 import { AddIcon } from "../components/icons";
 import { Loader } from "../components/Loader";
+import type { ListState } from "../components/RecordList";
 import { SessionTime, SessionTitle } from "../components/SessionTexts";
-import { CancelledChip } from "../components/StatusChip";
 import {
   addDays,
   formatDay,
@@ -20,6 +20,7 @@ import { useStrings } from "../i18n";
 export function AgendaScreen() {
   const { shell, agenda } = useStrings();
   const [params] = useSearchParams();
+  const state = useLocation().state as ListState | null;
   const asked = params.get("week") ?? "";
   const sunday = weekStart(isDate(asked) ? asked : today());
   const range = `${formatDay(sunday)} – ${formatDay(addDays(sunday, 6))}`;
@@ -33,6 +34,11 @@ export function AgendaScreen() {
           {agenda.add}
         </Link>
       </div>
+      {state?.deleted && (
+        <p role="status" className="notice">
+          {agenda.deleted}
+        </p>
+      )}
       <div className="week-controls" role="group" aria-label={agenda.weeks}>
         <Link to={`/agenda?week=${addDays(sunday, -7)}`} className="button">
           {agenda.previousWeek}
@@ -92,9 +98,8 @@ function Week({ sunday, sessions }: { sunday: string; sessions: AgendaAppointmen
 }
 
 function SessionCard({ session }: { session: AgendaAppointment }) {
-  const cancelled = session.status === "cancelled";
   return (
-    <Link to={`/agenda/${session.id}`} className={cancelled ? "session cancelled" : "session"}>
+    <Link to={`/agenda/${session.id}`} className="session">
       <p>
         <SessionTime {...session} />
       </p>
@@ -102,7 +107,6 @@ function SessionCard({ session }: { session: AgendaAppointment }) {
         <SessionTitle {...session} />
       </p>
       <Names attendees={session.attendees} />
-      {cancelled && <CancelledChip />}
     </Link>
   );
 }

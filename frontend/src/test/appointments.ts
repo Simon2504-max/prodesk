@@ -33,8 +33,8 @@ export function session(changes: Partial<AppointmentDetail> = {}): AppointmentDe
     starts_at: "2027-01-03T08:00:00Z",
     ends_at: "2027-01-03T09:00:00Z",
     note: null,
-    status: "scheduled",
     attendees: [],
+    paid_agorot: 0,
     ...changes,
   } satisfies Partial<AppointmentDetail>;
   // Like the API.

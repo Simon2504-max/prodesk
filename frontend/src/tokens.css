@@ -65,7 +65,6 @@
 
   /* The cards of the week: the title takes the color of the agenda tile. */
   --color-session: #f5f3ff;
-  --color-session-cancelled: #f3f4f6;
 
   /* A charge or a payment that no longer counts. */
   --color-voided: #f3f4f6;

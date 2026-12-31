@@ -27,6 +27,7 @@ export interface Charge extends NewCharge {
   overdue: boolean;
   /** Due after today. Only about the date: it can also be paid, or void. */
   upcoming: boolean;
+  appointment_deleted: boolean;
   /** Automatic charges are created by the API when a client is added to a session. */
   source: "manual" | "auto";
   status: "active" | "void";

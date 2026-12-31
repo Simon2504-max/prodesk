@@ -14,6 +14,7 @@ export function charge(changes: Partial<ChargeDetail> = {}): ChargeDetail {
     payment_status: "unpaid",
     overdue: false,
     upcoming: false,
+    appointment_deleted: false,
     source: "manual",
     due_date: "2027-01-10",
     period_start: null,

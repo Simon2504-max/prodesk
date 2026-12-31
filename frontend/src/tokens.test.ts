@@ -54,7 +54,6 @@ it.each([
   ["color-text", "color-session"],
   ["color-text-muted", "color-session"],
   ["color-tile-agenda", "color-session"],
-  ["color-text-muted", "color-session-cancelled"],
   ["color-tile-payments", "color-surface"],
   ["color-text-muted", "color-voided"],
 ])("%s is readable on %s", (text, background) => {

@@ -52,6 +52,7 @@ const PAYMENT_CHIPS = {
   partial: { color: "partial", Icon: PartialIcon },
   unpaid: { color: "unpaid", Icon: UnpaidIcon },
   late: { color: "late", Icon: LateIcon },
+  upcoming: { color: "upcoming", Icon: ExpectedIcon },
   void: { color: "void", Icon: CancelledIcon },
 };
 

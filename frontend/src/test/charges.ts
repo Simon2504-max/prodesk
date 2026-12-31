@@ -13,6 +13,7 @@ export function charge(changes: Partial<ChargeDetail> = {}): ChargeDetail {
     remaining_agorot: 15_000,
     payment_status: "unpaid",
     overdue: false,
+    upcoming: false,
     source: "manual",
     due_date: "2027-01-10",
     period_start: null,
@@ -46,12 +47,15 @@ export const halfPaid = (changes: Partial<ChargeDetail> = {}) =>
   });
 
 export function balance(changes: Partial<Balance> = {}): Balance {
-  return {
+  const row = {
     client_id: DANA.id,
     client_name: DANA.name,
     total_paid_agorot: 0,
     remaining_agorot: 15_000,
     overdue_agorot: 0,
+    upcoming_agorot: 0,
     ...changes,
   };
+  // Like the API.
+  return { due_now_agorot: row.remaining_agorot - row.upcoming_agorot, ...row };
 }

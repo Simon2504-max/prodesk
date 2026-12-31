@@ -62,16 +62,22 @@ function Balances({ balances }: { balances: Balance[] }) {
   return (
     <>
       <dl className="totals">
-        <div>
-          <dt>{payments.totalRemaining}</dt>
+        <div className="total-main">
+          <dt>{payments.totalDueNow}</dt>
           <dd>
-            <Money agorot={sumAgorot(balances.map((one) => one.remaining_agorot))} />
+            <Money agorot={sumAgorot(balances.map((one) => one.due_now_agorot))} />
           </dd>
         </div>
         <div>
           <dt>{payments.totalOverdue}</dt>
           <dd>
             <Money agorot={sumAgorot(balances.map((one) => one.overdue_agorot))} />
+          </dd>
+        </div>
+        <div className="quiet">
+          <dt>{payments.upcoming}</dt>
+          <dd>
+            <Money agorot={sumAgorot(balances.map((one) => one.upcoming_agorot))} />
           </dd>
         </div>
       </dl>
@@ -90,6 +96,8 @@ function Balances({ balances }: { balances: Balance[] }) {
 function balanceStatus(balance: Balance): PaymentChipStatus {
   if (balance.overdue_agorot > 0) return "late";
   if (balance.remaining_agorot === 0) return "allPaid";
+  // "Unpaid" would read as money already owed.
+  if (balance.due_now_agorot === 0) return "upcoming";
   return balance.total_paid_agorot > 0 ? "partial" : "unpaid";
 }
 
@@ -102,12 +110,17 @@ function BalanceCard({ balance }: { balance: Balance }) {
         <bdi>{balance.client_name}</bdi>
       </p>
       <p className="amount">
-        <Money agorot={balance.remaining_agorot} />
+        <Money agorot={balance.due_now_agorot} />
       </p>
-      <p>{payments.remaining}</p>
-      <AmountLine label={payments.paid} agorot={balance.total_paid_agorot} />
+      <p>{payments.dueNow}</p>
       {balance.overdue_agorot > 0 && (
         <AmountLine label={payments.overdue} agorot={balance.overdue_agorot} />
+      )}
+      <AmountLine label={payments.paid} agorot={balance.total_paid_agorot} />
+      {balance.upcoming_agorot > 0 && (
+        <div className="quiet">
+          <AmountLine label={payments.upcoming} agorot={balance.upcoming_agorot} />
+        </div>
       )}
       <PaymentChip status={balanceStatus(balance)} />
     </Link>

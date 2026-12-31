@@ -75,13 +75,48 @@ it("adds up every client, over several pages, without another request", async ()
     "GET /balances": (url) => json(200, url.searchParams.get("offset") === "0" ? many : [LATE]),
   });
 
-  const remaining = await screen.findByText(he.payments.totalRemaining);
+  const remaining = await screen.findByText(he.payments.totalDueNow);
   expect(remaining.nextElementSibling).toHaveTextContent("210.10 ₪");
   expect(screen.getByText(he.payments.totalOverdue).nextElementSibling).toHaveTextContent(
     "100.20 ₪",
   );
   // The account, then the two pages.
   expect(fake).toHaveBeenCalledTimes(3);
+});
+
+it("keeps what is upcoming apart from what is due now", async () => {
+  const both = balance({
+    client_id: "c5",
+    client_name: "Both Demo",
+    remaining_agorot: 10_000,
+    upcoming_agorot: 4_000,
+  });
+  const later = balance({
+    client_id: "c6",
+    client_name: "Later Demo",
+    total_paid_agorot: 500,
+    remaining_agorot: 7_000,
+    upcoming_agorot: 7_000,
+  });
+  const rows = json(200, [LATE, both, later]);
+  openLoggedIn("/payments", { "GET /balances": () => rows });
+
+  const [late, mixed, upcoming] = await cards();
+  expect(late).not.toHaveTextContent(he.payments.upcoming);
+  expect(mixed?.querySelector(".amount")).toHaveTextContent("60.00 ₪");
+  expect(mixed).toHaveTextContent(`${he.payments.upcoming}: 40.00 ₪`);
+  expect(mixed?.querySelector(".chip")).toHaveTextContent(he.paymentStatus.unpaid);
+  // Nothing is owed yet, and the card says so.
+  expect(upcoming?.querySelector(".amount")?.textContent).toBe("0.00 ₪");
+  expect(upcoming).toHaveTextContent(`${he.payments.upcoming}: 70.00 ₪`);
+  expect(upcoming?.querySelector(".chip")?.textContent).toBe(he.paymentStatus.upcoming);
+
+  const total = (label: string) => screen.getByText(label).nextElementSibling;
+  expect(total(he.payments.totalDueNow)).toHaveTextContent("260.10 ₪");
+  expect(total(he.payments.totalOverdue)).toHaveTextContent("100.20 ₪");
+  const apart = total(he.payments.upcoming);
+  expect(apart).toHaveTextContent("110.00 ₪");
+  expect(apart?.parentElement).toHaveClass("quiet");
 });
 
 it("keeps only the clients who owe, on request", async () => {

@@ -76,25 +76,63 @@ it("shows void charges only on request, without any other status", async () => {
   expect(address()).toBe(`${PATH}?void=1`);
 });
 
-it("loads more charges, and moves the focus to the new ones", async () => {
+const section = (name: string) => screen.findByRole("region", { name });
+const titles = (one: HTMLElement) =>
+  [...one.querySelectorAll(".card-title")].map((title) => title.textContent);
+
+it("shows what is due now first, and what is upcoming apart, each with its subtotal", async () => {
+  const later = { upcoming: true, due_date: "2027-03-01" };
+  const rows = json(200, [
+    charge({ id: "h1", description: "Late charge", overdue: true }),
+    { ...VOID, id: "h2" },
+    halfPaid({ id: "h3", description: "Half later charge", ...later }),
+    charge({ id: "h4", description: "Later charge", ...later }),
+    { ...VOID, id: "h5", description: "Voided later charge", ...later },
+    // The API puts the charges without a due date last.
+    charge({ id: "h6", description: "Undated charge", due_date: null }),
+  ]);
+  open(() => rows, `${PATH}?void=1`);
+
+  const now = await section(he.payments.dueNow);
+  const next = await section(he.payments.upcoming);
+  expect(titles(now)).toEqual(["Late charge", "Voided charge", "Undated charge"]);
+  expect(titles(next)).toEqual(["Half later charge", "Later charge", "Voided later charge"]);
+  expect(now.querySelector(".subtotal")).toHaveTextContent(`${he.payments.subtotal}: 300.00 ₪`);
+  expect(next.querySelector(".subtotal")).toHaveTextContent(`${he.payments.subtotal}: 225.00 ₪`);
+  const order = now.compareDocumentPosition(next);
+  expect(order & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(next).toHaveClass("quiet");
+});
+
+it("shows zero due now when every charge is upcoming, and no empty upcoming section", async () => {
+  const [later, today] = [json(200, [charge({ upcoming: true })]), json(200, [charge()])];
+  const { user } = open((url) =>
+    url.searchParams.get("include_void") === "true" ? today : later,
+  );
+
+  const now = await section(he.payments.dueNow);
+  expect(now.querySelector(".subtotal")?.textContent).toBe(`${he.payments.subtotal}: 0.00 ₪`);
+  expect(within(now).queryByRole("link")).not.toBeInTheDocument();
+  expect(within(await section(he.payments.upcoming)).getByRole("link")).toBeVisible();
+
+  await user.click(screen.getByLabelText(he.payments.showVoid));
+
+  await waitFor(() =>
+    expect(screen.queryByRole("region", { name: he.payments.upcoming })).not.toBeInTheDocument(),
+  );
+});
+
+it("adds up every charge, over several pages", async () => {
   const first = Array.from({ length: 100 }, (_, n) =>
-    charge({ id: `a${n}`, description: `charge ${n}` }),
+    charge({ id: `a${n}`, description: `charge ${n}`, remaining_agorot: 10 }),
   );
-  const { user, fake } = open((url) =>
-    json(
-      200,
-      url.searchParams.get("offset") === "0"
-        ? first
-        : [charge({ id: "z", description: "Last charge" })],
-    ),
-  );
+  const pages = [json(200, first), json(200, [charge({ id: "z", description: "Last charge" })])];
+  const { fake } = open(() => pages.shift() as Response);
 
-  await user.click(await screen.findByRole("button", { name: he.records.loadMore }));
-
-  const last = await card("Last charge");
+  await card("Last charge");
   expect(cards()).toHaveLength(101);
-  await waitFor(() => expect(last).toHaveFocus());
-  expect(screen.queryByRole("button", { name: he.records.loadMore })).not.toBeInTheDocument();
+  const now = await section(he.payments.dueNow);
+  expect(now.querySelector(".subtotal")).toHaveTextContent("160.00 ₪");
   expect(fake.mock.calls.at(-1)?.[0]).toContain("offset=100");
 });
 

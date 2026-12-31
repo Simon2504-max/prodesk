@@ -157,6 +157,30 @@ form .primary {
   background: var(--color-surface);
 }
 
+.password {
+  position: relative;
+}
+
+.password input {
+  padding-inline-end: var(--target-min);
+}
+
+/* Edge draws its own eye: keep only ours. */
+.password input::-ms-reveal {
+  display: none;
+}
+
+.password button {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  inline-size: var(--target-min);
+  padding: 0;
+  border: 0;
+  color: var(--color-text-muted);
+  background: none;
+}
+
 .field [aria-invalid="true"] {
   border-color: var(--color-danger);
 }

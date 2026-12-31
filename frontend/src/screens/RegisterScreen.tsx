@@ -68,10 +68,9 @@ export function RegisterScreen() {
         label={strings.fields.password}
         hint={strings.register.passwordHint}
         error={checked && problems.password && strings.validation[problems.password]}
-        type="password"
+        kind="password"
         name="password"
         autoComplete="new-password"
-        dir="ltr"
         required
         value={password}
         onChange={(event) => setPassword(event.target.value)}

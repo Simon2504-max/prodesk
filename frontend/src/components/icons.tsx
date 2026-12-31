@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-/** Decorative: the text next to the icon carries the meaning. The size comes from CSS. */
+/** Decorative: the text or the button around the icon carries the meaning. CSS sets the size. */
 function Icon({ children }: { children: ReactNode }) {
   return (
     <svg
@@ -24,6 +24,27 @@ export function HomeIcon() {
     <Icon>
       <path d="M3 11.5 12 4l9 7.5" />
       <path d="M5.5 9.5V20h13V9.5M10 20v-5.5h4V20" />
+    </Icon>
+  );
+}
+
+/** An open eye. */
+export function ShowIcon() {
+  return (
+    <Icon>
+      <path d="M2 12c2.2-4.3 5.7-6.5 10-6.5s7.8 2.2 10 6.5c-2.2 4.3-5.7 6.5-10 6.5S4.2 16.3 2 12z" />
+      <circle cx="12" cy="12" r="3" />
+    </Icon>
+  );
+}
+
+/** The same eye, crossed out. */
+export function HideIcon() {
+  return (
+    <Icon>
+      <path d="M2 12c2.2-4.3 5.7-6.5 10-6.5s7.8 2.2 10 6.5c-2.2 4.3-5.7 6.5-10 6.5S4.2 16.3 2 12z" />
+      <circle cx="12" cy="12" r="3" />
+      <path d="M4 20 20 4" />
     </Icon>
   );
 }

@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, update
+from sqlalchemy import Connection, delete, event, update
 from sqlalchemy.orm import Session
 
 from app import auto_charges
@@ -50,12 +50,16 @@ class Studio:
     def uncancel(self, session: str) -> None:
         self.call("POST", f"/appointments/{session}/uncancel")
 
-    def add(self, session: str, client: str) -> None:
-        self.call("POST", f"/appointments/{session}/attendees", {"client_id": client})
+    def add(self, session: str, client: str) -> dict:
+        return self.call("POST", f"/appointments/{session}/attendees", {"client_id": client})
 
-    def mark(self, session: str, client: str, attendance: str) -> None:
+    def mark(self, session: str, client: str, attendance: str) -> dict:
         url = f"/appointments/{session}/attendees/{client}"
-        self.call("PATCH", url, {"attendance": attendance})
+        return self.call("PATCH", url, {"attendance": attendance})
+
+    def charge_ids(self, session: str) -> dict[str, str | None]:
+        attendees = self.call("GET", f"/appointments/{session}")["attendees"]
+        return {attendee["client_id"]: attendee["charge_id"] for attendee in attendees}
 
     def remove(self, session: str, client: str) -> None:
         self.call("DELETE", f"/appointments/{session}/attendees/{client}")
@@ -502,6 +506,51 @@ def test_a_failure_saves_neither_the_booking_nor_the_charge(
             studio.api.request(method, url + path, json=body)
 
     assert (studio.call("GET", url), studio.charges(void=True)) == before
+
+
+def test_attendees_carry_the_id_of_their_charge(studio: Studio, session: str) -> None:
+    dana, noa = studio.client(), studio.client("Noa Demo")
+    added = studio.add(session, dana)
+    studio.add(session, noa)
+    # Neither a manual charge nor the charge of another session is shown.
+    other = studio.session(studio.service(20_000, "Demo workshop"))
+    studio.add(other, dana)
+    body = {"client_id": noa, "appointment_id": session, "description": "Manual"}
+    studio.call("POST", "/charges", body | {"amount_agorot": 1_000})
+    (first,) = [c for c in studio.charges(dana) if c["appointment_id"] == session]
+    (second,) = [c for c in studio.charges(noa) if c["source"] == "auto"]
+
+    assert added["charge_id"] == first["id"]
+    assert studio.add(session, dana) == added
+    assert studio.charge_ids(session) == {dana: first["id"], noa: second["id"]}
+    assert studio.mark(session, dana, "present")["charge_id"] == first["id"]
+    assert studio.mark(session, dana, "absent")["charge_id"] is None
+    assert studio.charge_ids(session) == {dana: None, noa: second["id"]}
+    studio.pay(second)
+    assert studio.mark(session, noa, "absent")["charge_id"] == second["id"]
+
+
+def test_reading_a_session_takes_the_same_queries_for_any_number_of_attendees(
+    studio: Studio, session: str, dana: str, connection: Connection
+) -> None:
+    queries = []
+
+    def count() -> int:
+        queries.clear()
+        assert None not in studio.charge_ids(session).values()
+        return len(queries)
+
+    def record(*args: object) -> None:
+        queries.append(args[2])
+
+    event.listen(connection, "before_cursor_execute", record)
+    one = count()
+    for number in range(4):
+        studio.add(session, studio.client(f"Demo {number}"))
+
+    assert count() == one
+    assert sum("FROM charges" in query for query in queries) == 1
+    event.remove(connection, "before_cursor_execute", record)
 
 
 def test_updated_at_changes_with_the_charge(

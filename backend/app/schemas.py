@@ -259,11 +259,11 @@ class AttendeeUpdate(RequestModel):
 
 
 class AttendeeOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
     client_id: uuid.UUID
     client_name: str
     attendance: Attendance
+    # The active automatic charge of this client for this appointment.
+    charge_id: uuid.UUID | None
     created_at: datetime
     updated_at: datetime
 

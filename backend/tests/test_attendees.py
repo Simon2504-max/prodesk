@@ -51,6 +51,7 @@ def test_add_and_read(api: TestClient, appointment: str, new_client: Callable) -
         "client_id": client_id,
         "client_name": "Dana Demo",
         "attendance": "expected",
+        "charge_id": None,
         "created_at": added["created_at"],
         "updated_at": added["created_at"],
     }

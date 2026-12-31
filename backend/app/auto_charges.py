@@ -148,6 +148,19 @@ def _lock_active(
     return {charge.client_id: charge for charge in found}
 
 
+def active_ids(
+    db: Session, account_id: uuid.UUID, appointment_id: uuid.UUID
+) -> dict[uuid.UUID, uuid.UUID]:
+    """The active automatic charge of each client, in one query for the whole list."""
+    query = select(Charge.client_id, Charge.id).where(
+        Charge.account_id == account_id,
+        Charge.appointment_id == appointment_id,
+        Charge.source == "auto",
+        Charge.status == "active",
+    )
+    return {row.client_id: row.id for row in db.execute(query)}
+
+
 def _archived(
     db: Session, account_id: uuid.UUID, client_ids: set[uuid.UUID]
 ) -> set[uuid.UUID]:

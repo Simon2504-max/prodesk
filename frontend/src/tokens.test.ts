@@ -45,7 +45,6 @@ it.each([
   ["color-on-chip-partial", "color-chip-partial"],
   ["color-on-chip-unpaid", "color-chip-unpaid"],
   ["color-on-chip-late", "color-chip-late"],
-  ["color-on-chip-upcoming", "color-chip-upcoming"],
   ["color-on-chip-void", "color-chip-void"],
   ["color-on-chip-archived", "color-chip-archived"],
   ["color-on-chip-expected", "color-chip-expected"],
@@ -54,7 +53,6 @@ it.each([
   ["color-text", "color-session"],
   ["color-text-muted", "color-session"],
   ["color-tile-agenda", "color-session"],
-  ["color-text-muted", "color-session-cancelled"],
   ["color-tile-payments", "color-surface"],
   ["color-text-muted", "color-voided"],
 ])("%s is readable on %s", (text, background) => {

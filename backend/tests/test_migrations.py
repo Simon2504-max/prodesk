@@ -145,11 +145,16 @@ def test_charges_migration_keeps_existing_records(
     add_payment(db, account_id, charge_id)
     db.commit()
 
+    # Without the column that a later migration adds.
+    columns = {"appointments": "id, account_id, service_id, starts_at, ends_at, status"}
+
     def existing() -> list[tuple]:
         return [
             tuple(row)
             for table in ("clients", "services", "appointments", "appointment_attendees")
-            for row in connection.execute(text(f"SELECT * FROM {table}"))
+            for row in connection.execute(
+                text(f"SELECT {columns.get(table, '*')} FROM {table}")
+            )
         ]
 
     before = existing()
@@ -196,6 +201,50 @@ def test_automatic_charges_migration_keeps_existing_records(
     command.upgrade(alembic_config(connection), "0005")
     assert existing() == before
     assert set(connection.scalars(text("SELECT source FROM charges"))) == {"manual"}
+
+
+def test_deletion_migration_marks_cancelled_appointments(
+    connection: Connection, db: Session
+) -> None:
+    account_id = add_account(db)
+    earlier = NOW - timedelta(days=2)
+    cancelled = {"status": "cancelled", "cancelled_at": earlier}
+    scheduled_id = add_appointment(db, account_id)
+    cancelled_id = add_appointment(db, account_id, **cancelled)
+    deleted_id = add_appointment(db, account_id, **cancelled, deleted_at=NOW)
+    charge_id = add_charge(db, account_id, appointment_id=cancelled_id, source="auto")
+    add_payment(db, account_id, charge_id)
+    db.commit()
+
+    def existing() -> list[tuple]:
+        columns = "id, starts_at, ends_at, status, cancelled_at, created_at, updated_at"
+        return [
+            tuple(row)
+            for query in (
+                f"SELECT {columns} FROM appointments",
+                "SELECT * FROM charges",
+                "SELECT * FROM payments",
+            )
+            for row in connection.execute(text(f"{query} ORDER BY id"))
+        ]
+
+    before = existing()
+    assert len(before) == 5
+
+    command.downgrade(alembic_config(connection), "0005")
+    columns = {column["name"] for column in inspect(connection).get_columns("appointments")}
+    assert "deleted_at" not in columns
+    # Deleted appointments become cancelled ones, never scheduled ones.
+    assert existing() == before
+
+    command.upgrade(alembic_config(connection), "0006")
+    assert existing() == before
+    rows = connection.execute(text("SELECT id, deleted_at FROM appointments"))
+    assert {row.id: row.deleted_at for row in rows} == {
+        scheduled_id: None,
+        cancelled_id: earlier,
+        deleted_id: earlier,
+    }
 
 
 def test_database_refuses_two_active_automatic_charges(db: Session) -> None:
@@ -253,6 +302,7 @@ def test_database_refuses_invalid_records(
         ({"status": "done"}, "ck_appointments_status_valid"),
         ({"status": "cancelled"}, "ck_appointments_cancelled_at_matches_status"),
         ({"cancelled_at": NOW}, "ck_appointments_cancelled_at_matches_status"),
+        ({"deleted_at": NOW}, "ck_appointments_deleted_is_cancelled"),
         ({"ends_at": NOW}, "ck_appointments_ends_after_start"),
         (
             {"ends_at": NOW + 24 * HOUR + timedelta(microseconds=1)},

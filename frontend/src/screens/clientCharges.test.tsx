@@ -61,6 +61,15 @@ it("shows what is due, paid and remaining on each charge, in the order of the AP
   expect(asked.get("client_id")).toBe("c1");
 });
 
+it("asks to review a charge left by a deleted session", async () => {
+  const left = { source: "auto", appointment_deleted: true } as const;
+  const rows = json(200, [charge({ id: "h2" }), halfPaid({ description: "Left charge", ...left })]);
+  open(() => rows);
+
+  expect(await card("Left charge")).toHaveTextContent(he.payments.sessionDeleted);
+  expect(await card("Demo charge")).not.toHaveTextContent(he.payments.sessionDeleted);
+});
+
 it("shows void charges only on request, without any other status", async () => {
   const { user } = open((url) =>
     json(200, url.searchParams.get("include_void") === "true" ? [charge(), VOID] : [charge()]),
@@ -104,22 +113,24 @@ it("shows what is due now first, and what is upcoming apart, each with its subto
   expect(next).toHaveClass("quiet");
 });
 
-it("shows zero due now when every charge is upcoming, and no empty upcoming section", async () => {
+it("shows a dash for the subtotal of a section without charges", async () => {
   const [later, today] = [json(200, [charge({ upcoming: true })]), json(200, [charge()])];
   const { user } = open((url) =>
     url.searchParams.get("include_void") === "true" ? today : later,
   );
 
   const now = await section(he.payments.dueNow);
-  expect(now.querySelector(".subtotal")?.textContent).toBe(`${he.payments.subtotal}: 0.00 ₪`);
+  const dash = `${he.payments.subtotal}: –${he.payments.zero}`;
+  expect(now.querySelector(".subtotal")?.textContent).toBe(dash);
   expect(within(now).queryByRole("link")).not.toBeInTheDocument();
   expect(within(await section(he.payments.upcoming)).getByRole("link")).toBeVisible();
 
   await user.click(screen.getByLabelText(he.payments.showVoid));
 
-  await waitFor(() =>
-    expect(screen.queryByRole("region", { name: he.payments.upcoming })).not.toBeInTheDocument(),
+  await waitFor(async () =>
+    expect((await section(he.payments.upcoming)).querySelector(".subtotal")?.textContent).toBe(dash),
   );
+  expect(within(await section(he.payments.dueNow)).getByRole("link")).toBeVisible();
 });
 
 it("adds up every charge, over several pages", async () => {

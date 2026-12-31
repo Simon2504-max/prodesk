@@ -1,23 +1,26 @@
 import { useRef, useState } from "react";
-import { Link, useLocation, useParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 import {
   addAttendee,
   type AppointmentDetail,
   type Attendance,
   type Attendee,
+  deleteAppointment,
   getAppointment,
   removeAttendee,
   setAttendance,
-  setCancelled,
 } from "../api/appointments";
 import { getCharge } from "../api/charges";
+import { errorKind } from "../api/errors";
 import { type Client, clients, listActive, type Service, services } from "../api/records";
 import { useAction } from "../api/useAction";
+import { ConfirmAction } from "../components/ConfirmAction";
 import { FormField } from "../components/FormField";
 import { Loader } from "../components/Loader";
+import { Money } from "../components/Money";
 import type { ListState } from "../components/RecordList";
 import { SessionTime, SessionTitle } from "../components/SessionTexts";
-import { AttendanceChip, CancelledChip } from "../components/StatusChip";
+import { AttendanceChip } from "../components/StatusChip";
 import { ValidatedForm } from "../components/ValidatedForm";
 import { formatDay, formatWeekday, toLocal, weekStart } from "../format/datetime";
 import { useStrings } from "../i18n";
@@ -55,44 +58,34 @@ interface SessionProps {
 }
 
 function Session({ loaded, service }: SessionProps) {
-  const { agenda, fields, records, errors } = useStrings();
+  const { agenda, fields, records } = useStrings();
+  const navigate = useNavigate();
   const state = useLocation().state as ListState | null;
   const [session, setSession] = useState(loaded);
   const [notice, setNotice] = useState<ChargeNotice | null>(null);
-  const { sending, failure, run } = useAction();
-  const cancelled = session.status === "cancelled";
+  const [paid, setPaid] = useState(loaded.paid_agorot);
   const { date } = toLocal(session.starts_at);
+  const week = `/agenda?week=${weekStart(date)}`;
 
-  const toggle = () =>
-    run(async () => {
-      setNotice(null);
-      const updated = await setCancelled(session.id, !cancelled);
-      // The answer has no attendees, but their charges changed: they are read again.
-      const fresh = await getAppointment(session.id).catch(() => null);
-      const attendees =
-        fresh?.attendees ?? session.attendees.map((one) => ({ ...one, charge_id: null }));
-      setSession({ ...updated, attendees });
-      const text = fresh ? chargesText(session.attendees, attendees) : agenda.chargesUnknown;
-      setNotice(text === "" ? null : { text });
-    });
+  /** Asked again, because a payment may have been recorded since this screen was opened. */
+  async function readPaid() {
+    setPaid((await getAppointment(session.id)).paid_agorot);
+  }
 
-  /** After cancelling or restoring the whole session. */
-  function chargesText(before: Attendee[], after: Attendee[]): string {
-    const ids = (attendees: Attendee[]) =>
-      attendees.map(({ charge_id }) => charge_id).filter((id) => id !== null);
-    const [old, current] = [ids(before), ids(after)];
-    if (cancelled) return current.some((id) => !old.includes(id)) ? agenda.chargesCreated : "";
-    return [
-      old.some((id) => !current.includes(id)) && agenda.chargesCancelled,
-      current.length > 0 && agenda.chargesKept,
-    ]
-      .filter(Boolean)
-      .join(" ");
+  async function remove() {
+    try {
+      await deleteAppointment(session.id);
+    } catch (error) {
+      // Already deleted: elsewhere, or by a call whose answer was lost.
+      if (errorKind(error) !== "notFound") throw error;
+    }
+    // Going back must not open the deleted session.
+    await navigate(week, { replace: true, state: { deleted: true } satisfies ListState });
   }
 
   return (
     <>
-      <Link to={`/agenda?week=${weekStart(date)}`} className="back">
+      <Link to={week} className="back">
         {agenda.back}
       </Link>
       {state?.saved && (
@@ -104,7 +97,6 @@ function Session({ loaded, service }: SessionProps) {
         <h1>
           <SessionTitle {...session} />
         </h1>
-        <div role="status">{cancelled && <CancelledChip />}</div>
         <dl className="details">
           <dt>{fields.date}</dt>
           <dd>
@@ -131,27 +123,33 @@ function Session({ loaded, service }: SessionProps) {
             </>
           )}
         </dl>
-        {cancelled && <p className="hint">{agenda.cancelledHint}</p>}
-        <div role="alert" aria-live="assertive" className="form-error">
-          {failure && errors[failure]}
-        </div>
         <div className="actions">
-          {!cancelled && (
-            <Link to={`/agenda/${session.id}/edit`} className="button">
-              {agenda.edit}
-            </Link>
-          )}
-          {/* Not disabled while sending: the button would lose the keyboard focus. */}
-          <button type="button" aria-disabled={sending} onClick={toggle}>
-            {cancelled ? agenda.uncancel : agenda.cancel}
-          </button>
+          <Link to={`/agenda/${session.id}/edit`} className="button">
+            {agenda.edit}
+          </Link>
+          <ConfirmAction
+            label={agenda.delete}
+            question={
+              <>
+                {paid > 0 && (
+                  <>
+                    {agenda.alreadyPaid} <Money agorot={paid} />
+                    {agenda.paidKept}{" "}
+                  </>
+                )}
+                {agenda.deleteQuestion}
+              </>
+            }
+            confirmLabel={agenda.confirmDelete}
+            prepare={readPaid}
+            action={remove}
+          />
         </div>
       </section>
       <Attendees
         sessionId={session.id}
         service={service}
         attendees={session.attendees}
-        locked={cancelled}
         notice={notice}
         onNotice={setNotice}
         onChange={(change) =>
@@ -166,15 +164,13 @@ interface AttendeesProps {
   sessionId: string;
   service: Service | null;
   attendees: Attendee[];
-  /** The attendance of a cancelled session cannot change. */
-  locked: boolean;
   notice: ChargeNotice | null;
   onNotice: (notice: ChargeNotice | null) => void;
   onChange: (change: (attendees: Attendee[]) => Attendee[]) => void;
 }
 
 function Attendees(props: AttendeesProps) {
-  const { sessionId, service, attendees, locked, notice, onNotice, onChange } = props;
+  const { sessionId, service, attendees, notice, onNotice, onChange } = props;
   const { agenda, attendance } = useStrings();
   const heading = useRef<HTMLHeadingElement>(null);
   const summary = ATTENDANCES.map((value) => {
@@ -273,37 +269,33 @@ function Attendees(props: AttendeesProps) {
             <AttendeeRow
               key={attendee.client_id}
               attendee={attendee}
-              locked={locked}
               onSet={(value) => mark(attendee, value)}
               onRemove={() => remove(attendee)}
             />
           ))}
         </ul>
       )}
-      {!locked && (
-        <Loader load={() => listActive(clients)}>
-          {(active) => (
-            <AddAttendee
-              choices={active.filter(
-                ({ id }) => !attendees.some(({ client_id }) => client_id === id),
-              )}
-              onAdd={add}
-            />
-          )}
-        </Loader>
-      )}
+      <Loader load={() => listActive(clients)}>
+        {(active) => (
+          <AddAttendee
+            choices={active.filter(
+              ({ id }) => !attendees.some(({ client_id }) => client_id === id),
+            )}
+            onAdd={add}
+          />
+        )}
+      </Loader>
     </section>
   );
 }
 
 interface RowProps {
   attendee: Attendee;
-  locked: boolean;
   onSet: (value: Attendance) => Promise<void>;
   onRemove: () => Promise<void>;
 }
 
-function AttendeeRow({ attendee, locked, onSet, onRemove }: RowProps) {
+function AttendeeRow({ attendee, onSet, onRemove }: RowProps) {
   const { agenda, attendance, errors } = useStrings();
   const { sending, failure, run } = useAction();
   const { client_name: name, attendance: current, charge_id: chargeId } = attendee;
@@ -320,31 +312,27 @@ function AttendeeRow({ attendee, locked, onSet, onRemove }: RowProps) {
         )}
       </p>
       {/* Nothing is owed, but the API never cancels a charge that has payments. */}
-      {chargeId && (locked || current === "absent") && (
-        <p className="hint">{agenda.reviewCharge}</p>
-      )}
-      {!locked && (
-        <div className="actions" role="group" aria-label={name}>
-          {ATTENDANCES.map((value) => (
-            <button
-              key={value}
-              type="button"
-              className={`mark mark-${value}`}
-              aria-pressed={value === current}
-              aria-disabled={sending}
-              onClick={() => value !== current && run(() => onSet(value))}
-            >
-              {attendance[value]}
-            </button>
-          ))}
-          {/* The API refuses to remove someone whose attendance is recorded. */}
-          {current === "expected" && (
-            <button type="button" aria-disabled={sending} onClick={() => run(onRemove)}>
-              {agenda.remove}
-            </button>
-          )}
-        </div>
-      )}
+      {chargeId && current === "absent" && <p className="hint">{agenda.reviewCharge}</p>}
+      <div className="actions" role="group" aria-label={name}>
+        {ATTENDANCES.map((value) => (
+          <button
+            key={value}
+            type="button"
+            className={`mark mark-${value}`}
+            aria-pressed={value === current}
+            aria-disabled={sending}
+            onClick={() => value !== current && run(() => onSet(value))}
+          >
+            {attendance[value]}
+          </button>
+        ))}
+        {/* The API refuses to remove someone whose attendance is recorded. */}
+        {current === "expected" && (
+          <button type="button" aria-disabled={sending} onClick={() => run(onRemove)}>
+            {agenda.remove}
+          </button>
+        )}
+      </div>
       <div role="alert" aria-live="assertive" className="form-error">
         {failure && errors[failure]}
       </div>

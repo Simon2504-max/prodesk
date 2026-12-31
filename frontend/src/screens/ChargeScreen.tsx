@@ -17,6 +17,7 @@ import { Loader } from "../components/Loader";
 import { LoadFailure } from "../components/LoadFailure";
 import { Money } from "../components/Money";
 import type { ListState } from "../components/RecordList";
+import { ReviewNote } from "../components/ReviewNote";
 import { ChargeChips, PaymentChip } from "../components/StatusChip";
 import { ValidatedForm } from "../components/ValidatedForm";
 import { formatDay, today } from "../format/datetime";
@@ -111,6 +112,7 @@ function ChargeContent({ charge: loaded, client, service }: LoadedCharge) {
         </h1>
         <ChargeChips charge={charge} />
         {charge.source === "auto" && <p className="hint">{payments.automatic}</p>}
+        <ReviewNote charge={charge} />
         <ChargeDetails charge={charge} client={client} service={service} />
         {!voided && !outdated && (
           <div className="actions">

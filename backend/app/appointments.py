@@ -88,6 +88,7 @@ def list_overlapping(
         .options(joinedload(Appointment.service))
         .where(
             Appointment.account_id == account_id,
+            Appointment.deleted_at.is_(None),
             Appointment.starts_at < end,
             Appointment.ends_at > start,
         )
@@ -148,6 +149,23 @@ def set_cancelled(
             "%s Appointment %s", "Cancelled" if cancelled else "Uncancelled", appointment.id
         )
     return appointment
+
+
+def delete(db: Session, account_id: uuid.UUID, appointment_id: uuid.UUID) -> None:
+    """Mark as deleted, for good. The attendees and the charges stay in the database.
+
+    The charges follow as when cancelling, also for an appointment already cancelled.
+    """
+    appointment = records.get(db, Appointment, account_id, appointment_id, lock=True)
+    before = auto_charges.snapshot(db, appointment)
+    now = datetime.now(UTC)
+    if appointment.status != "cancelled":
+        appointment.status = "cancelled"
+        appointment.cancelled_at = now
+    appointment.deleted_at = now
+    appointment.updated_at = now
+    _commit_with_charges(db, appointment, before)
+    logger.info("Deleted Appointment %s", appointment_id)
 
 
 def list_attendees(

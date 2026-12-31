@@ -4,6 +4,7 @@ import { type Client, clients } from "../api/records";
 import { AddIcon } from "../components/icons";
 import { Loader } from "../components/Loader";
 import { AmountLine, Money } from "../components/Money";
+import { ReviewNote } from "../components/ReviewNote";
 import { ArchivedChip, ChargeChips } from "../components/StatusChip";
 import { formatDay } from "../format/datetime";
 import { sumAgorot } from "../format/money";
@@ -84,14 +85,17 @@ function ClientCharges({ client }: { client: Client }) {
 
 function Charges({ charges }: { charges: Charge[] }) {
   const { payments } = useStrings();
-  const upcoming = charges.filter((charge) => charge.upcoming);
   return (
     <>
       <ChargeSection
         heading={payments.dueNow}
         charges={charges.filter((charge) => !charge.upcoming)}
       />
-      {upcoming.length > 0 && <ChargeSection heading={payments.upcoming} charges={upcoming} quiet />}
+      <ChargeSection
+        heading={payments.upcoming}
+        charges={charges.filter((charge) => charge.upcoming)}
+        quiet
+      />
     </>
   );
 }
@@ -154,6 +158,7 @@ function ChargeCard({ charge }: { charge: Charge }) {
         </p>
       )}
       <ChargeChips charge={charge} />
+      <ReviewNote charge={charge} />
     </Link>
   );
 }

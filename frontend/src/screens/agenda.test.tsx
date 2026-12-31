@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { getToken } from "../auth/session";
 import { he } from "../i18n/he";
 import { address, openLoggedIn } from "../test/app";
-import { attendee, DANA, NOAM, session } from "../test/appointments";
+import { attendee, DANA, session } from "../test/appointments";
 import { json } from "../test/fakes";
 
 const RAW = "raw server text";
@@ -99,19 +99,6 @@ it("shows the name of the service when there is no title, and who takes part", a
   expect(five).not.toHaveTextContent("Ziv Demo");
   expect(within(five as HTMLElement).getByText("נועה").tagName).toBe("BDI");
   expect(within(five as HTMLElement).getByText("+2")).toHaveAttribute("dir", "ltr");
-});
-
-it("marks a cancelled session with an icon and a text, and keeps its names", async () => {
-  const cancelled = session({ status: "cancelled", attendees: [attendee(NOAM)] });
-  const week = json(200, [cancelled]);
-  openLoggedIn(WEEK, { "GET /appointments": () => week });
-
-  const card = within(await day("03.01.2027")).getByRole("link");
-  expect(card).toHaveClass("cancelled");
-  expect(card).toHaveTextContent(NOAM.name);
-  const chip = within(card).getByText(he.agenda.cancelled);
-  expect(chip).toBeVisible();
-  expect(chip.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
 });
 
 it("moves between weeks and back to today", async () => {

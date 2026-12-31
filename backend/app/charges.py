@@ -37,7 +37,10 @@ def local_today() -> date:
 
 
 class _ComputedColumns:
-    """The only definition of paid, remaining, payment status, overdue and upcoming."""
+    """The only definition of paid, remaining, payment status, overdue and upcoming.
+
+    Also tells whether the appointment of the charge was deleted.
+    """
 
     def __init__(self, account_id: uuid.UUID) -> None:
         self._account_id = account_id
@@ -65,6 +68,16 @@ class _ComputedColumns:
         )
         # Only about the date: without one, the charge is due now.
         self.upcoming = func.coalesce(Charge.due_date > today, False)
+        self.appointment_deleted = (
+            select(Appointment.id)
+            .where(
+                Appointment.id == Charge.appointment_id,
+                Appointment.account_id == account_id,
+                Appointment.deleted_at.is_not(None),
+            )
+            .correlate(Charge)
+            .exists()
+        )
 
     def select(self, *columns: Any) -> Select:
         return (
@@ -83,6 +96,7 @@ class _ComputedColumns:
             self.payment_status.label("payment_status"),
             self.overdue.label("overdue"),
             self.upcoming.label("upcoming"),
+            self.appointment_deleted.label("appointment_deleted"),
         )
 
 
@@ -114,6 +128,20 @@ def paid_charge_ids(
     computed = _ComputedColumns(account_id)
     query = computed.select(Charge.id).where(Charge.id.in_(charge_ids), computed.paid > 0)
     return set(db.scalars(query))
+
+
+def paid_for_appointment(
+    db: Session, account_id: uuid.UUID, appointment_id: uuid.UUID
+) -> int:
+    """What was paid on all its active charges, manual ones and former attendees included."""
+    computed = _ComputedColumns(account_id)
+    # The database widens sums to numeric, which would come back as Decimal.
+    paid = cast(func.coalesce(func.sum(computed.paid), 0), BigInteger)
+    return db.scalar(
+        computed.select(paid).where(
+            Charge.appointment_id == appointment_id, Charge.status == "active"
+        )
+    )
 
 
 def mark_void(record: Charge | Payment) -> None:

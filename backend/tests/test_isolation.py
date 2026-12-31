@@ -177,6 +177,7 @@ def test_appointments_of_another_account_cannot_be_reached(
         ("GET", "", None),
         ("PATCH", "", {"title": "Changed"}),
         ("PATCH", "", {}),
+        ("DELETE", "", None),
         ("POST", "/cancel", None),
         ("POST", "/uncancel", None),
     ):
@@ -262,6 +263,7 @@ def test_attendees_of_another_account_cannot_be_reached(
         ("PATCH", f"{b_url}/attendees/{b_client}", present),
         ("PATCH", f"{b_url}/attendees/{b_client}", absent),
         ("DELETE", f"{b_url}/attendees/{b_client}", None),
+        ("DELETE", b_url, None),
         ("POST", f"{b_url}/cancel", None),
         ("POST", f"{b_url}/uncancel", None),
         ("PATCH", b_url, {"service_id": a_session["service_id"]}),
@@ -290,6 +292,9 @@ def test_attendees_of_another_account_cannot_be_reached(
     assert client.get("/charges", params=everything, headers=as_b).json() == b_charges
     listed = client.get("/charges", params=everything, headers=as_a).json()
     assert [charge["client_id"] for charge in listed] == [a_client, a_client]
+    client.delete(a_url, headers=as_a)
+    assert client.get("/charges", params=everything, headers=as_b).json() == b_charges
+    assert client.get(b_url, headers=as_b).status_code == 200
 
 
 def add_charge(client: TestClient, headers: dict, **values: object) -> dict:

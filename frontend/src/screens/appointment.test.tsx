@@ -48,23 +48,14 @@ it("shows the session, its service and its attendees", async () => {
   );
 });
 
-it("is called like its service when it has no title, also once cancelled", async () => {
-  const untitled = session({ title: null, service_id: "s1", service_name: LESSON.name });
-  const cancelled = { ...untitled, status: "cancelled" };
-  const answers = [json(200, untitled), json(200, cancelled)];
-  const [service, people, done] = [json(200, LESSON), json(200, []), json(200, cancelled)];
-  const { user } = openLoggedIn("/agenda/a1", {
-    "GET /appointments/a1": () => answers.shift() as Response,
-    "GET /services/s1": () => service,
-    "GET /clients": () => people,
-    "POST /appointments/a1/cancel": () => done,
-  });
+it("is called like its service when it has no title", async () => {
+  const answers = { service: json(200, LESSON) };
+  open(
+    { title: null, service_id: "s1", service_name: LESSON.name },
+    { "GET /services/s1": () => answers.service },
+  );
 
   expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent(LESSON.name);
-  await user.click(screen.getByRole("button", { name: he.agenda.cancel }));
-
-  expect(await screen.findByRole("button", { name: he.agenda.uncancel })).toBeVisible();
-  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(LESSON.name);
 });
 
 it("reports a session that does not exist", async () => {
@@ -73,31 +64,95 @@ it("reports a session that does not exist", async () => {
   expect(await screen.findByText(he.errors.notFound)).toBeVisible();
 });
 
-it("cancels and restores without a confirmation, and locks a cancelled session", async () => {
-  const attendees = [attendee(DANA)];
+const DELETE = "DELETE /appointments/a1";
+const question = () => screen.findByRole("group", { name: new RegExp(he.agenda.deleteQuestion.slice(0, 12)) });
+
+it("deletes only after a confirmation, then goes back to the week of the session", async () => {
+  const answers = { deleted: noContent(), week: json(200, []) };
   const { user, fake } = open(
-    { attendees },
-    {
-      "POST /appointments/a1/cancel": () =>
-        json(200, { ...session({ status: "cancelled" }), attendees: undefined }),
-      "POST /appointments/a1/uncancel": () =>
-        json(200, { ...session(), attendees: undefined }),
-    },
+    { attendees: [attendee(DANA, "expected", "h1")] },
+    { [DELETE]: () => answers.deleted, "GET /appointments": () => answers.week },
   );
-  // Like the API, whose answer to a cancellation has no "attendees" at all.
-  await user.click(await button(he.agenda.cancel));
 
-  expect(await screen.findByText(he.agenda.cancelled)).toBeVisible();
-  expect(screen.getByText("Dana Demo")).toBeVisible();
-  expect(screen.queryByRole("group", { name: "Dana Demo" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: he.agenda.edit })).not.toBeInTheDocument();
-  expect(screen.queryByLabelText(he.fields.client)).not.toBeInTheDocument();
+  await user.click(await button(he.agenda.delete));
+  expect(await question()).toHaveTextContent(he.agenda.deleteQuestion);
+  expect(await question()).not.toHaveTextContent(he.agenda.alreadyPaid);
+  await user.click(await button(he.payments.keep));
+  expect(sent(fake, "DELETE")).toEqual([]);
 
-  await user.click(await button(he.agenda.uncancel));
+  await user.click(await button(he.agenda.delete));
+  await user.click(await button(he.agenda.confirmDelete));
 
-  expect(await row("Dana Demo")).toBeVisible();
-  expect(screen.queryByText(he.agenda.cancelled)).not.toBeInTheDocument();
-  expect(sent(fake, "POST")).toHaveLength(2);
+  expect(await screen.findByText(he.agenda.deleted)).toBeVisible();
+  expect(await screen.findByText(he.agenda.empty)).toBeVisible();
+  expect(address()).toBe("/agenda?week=2027-01-03");
+  expect(sent(fake, "DELETE")).toHaveLength(1);
+});
+
+it("names the amount already paid, even when it was paid after the screen was opened", async () => {
+  const answers = [json(200, session()), json(200, session({ paid_agorot: 123_450 }))];
+  const { user, fake } = open({}, { "GET /appointments/a1": () => answers.shift() });
+
+  await user.click(await button(he.agenda.delete));
+
+  const asked = await screen.findByRole("group", { name: new RegExp(he.agenda.alreadyPaid) });
+  expect(asked).toHaveTextContent(`${he.agenda.alreadyPaid} 1,234.50 ₪${he.agenda.paidKept}`);
+  expect(sent(fake, "DELETE")).toEqual([]);
+});
+
+it("asks nothing when the amount already paid cannot be read", async () => {
+  const answers = [json(200, session()), json(500, { detail: RAW })];
+  const { user } = open({}, { "GET /appointments/a1": () => answers.shift() });
+
+  await user.click(await button(he.agenda.delete));
+
+  expect(await screen.findByText(he.errors.server)).toBeVisible();
+  expect(screen.queryByRole("button", { name: he.agenda.confirmDelete })).not.toBeInTheDocument();
+  expect(document.body).not.toHaveTextContent(RAW);
+});
+
+it("treats a session that is already gone as deleted", async () => {
+  const answers = { gone: json(404, { detail: RAW }), week: json(200, []) };
+  const { user } = open(
+    {},
+    { [DELETE]: () => answers.gone, "GET /appointments": () => answers.week },
+  );
+
+  await user.click(await button(he.agenda.delete));
+  await user.click(await button(he.agenda.confirmDelete));
+
+  expect(await screen.findByText(he.agenda.deleted)).toBeVisible();
+});
+
+it("stays on the session when it could not be deleted", async () => {
+  const failed = json(500, { detail: RAW });
+  const { user } = open({}, { [DELETE]: () => failed });
+
+  await user.click(await button(he.agenda.delete));
+  await user.click(await button(he.agenda.confirmDelete));
+
+  expect(await screen.findByText(he.errors.server)).toBeVisible();
+  expect(address()).toBe(DETAIL);
+  expect(document.body).not.toHaveTextContent(RAW);
+});
+
+it("ends the session when deleting answers 401", async () => {
+  const refused = json(401, { detail: RAW });
+  const { user } = open({}, { [DELETE]: () => refused });
+
+  await user.click(await button(he.agenda.delete));
+  await user.click(await button(he.agenda.confirmDelete));
+
+  await waitFor(() => expect(address()).toBe("/login"));
+  expect(getToken()).toBeNull();
+});
+
+it("offers neither to cancel nor to restore", async () => {
+  open();
+
+  await button(he.agenda.addAttendee);
+  const names = screen.getAllByRole("button").map((one) => one.textContent);
+  expect(names).toEqual([he.shell.logout, he.agenda.delete, he.agenda.addAttendee]);
 });
 
 it("adds a client, who can then no longer be chosen", async () => {
@@ -243,7 +298,6 @@ it.each([
 });
 
 it.each([
-  ["cancelling", he.agenda.cancel, "POST /appointments/a1/cancel"],
   ["marking", he.attendance.present, `PATCH ${ROW}`],
   ["removing", he.agenda.remove, `DELETE ${ROW}`],
 ])("ends the session when %s answers 401", async (_, name, call) => {
@@ -376,54 +430,3 @@ it.each([
   expect(screen.getByText(he.agenda.noAttendees)).toBeVisible();
 });
 
-it("reads the charges again after cancelling and restoring", async () => {
-  const people = (dana: string | null, noam: string | null) => [
-    attendee(DANA, "expected", dana),
-    attendee(NOAM, "present", noam),
-  ];
-  const read = [people("h1", "h2"), people(null, "h2"), people("h3", "h2")].map((attendees) =>
-    json(200, session({ ...PRICED, attendees })),
-  );
-  const answers = {
-    cancelled: json(200, { ...session(PRICED), status: "cancelled", attendees: undefined }),
-    restored: json(200, { ...session(PRICED), attendees: undefined }),
-  };
-  const { user } = open(
-    {},
-    {
-      ...service,
-      "GET /appointments/a1": () => read.shift(),
-      "POST /appointments/a1/cancel": () => answers.cancelled,
-      "POST /appointments/a1/uncancel": () => answers.restored,
-    },
-  );
-
-  await user.click(await button(he.agenda.cancel));
-  expect(await notice(he.agenda.chargesCancelled)).toHaveTextContent(he.agenda.chargesKept);
-  expect(chargeLink()).not.toBeInTheDocument();
-  // Only the charge that was kept is to be reviewed.
-  expect(screen.getAllByText(he.agenda.reviewCharge)).toHaveLength(1);
-
-  await user.click(await button(he.agenda.uncancel));
-  await notice(he.agenda.chargesCreated);
-  expect(chargeLink()).toHaveAttribute("href", "/payments/charges/h3");
-  expect(screen.queryByText(he.agenda.reviewCharge)).not.toBeInTheDocument();
-});
-
-it("still shows the cancellation when the charges cannot be read again", async () => {
-  const read = [
-    json(200, session({ attendees: [attendee(DANA, "expected", "h1")] })),
-    json(500, { detail: RAW }),
-  ];
-  const answer = json(200, { ...session(), status: "cancelled", attendees: undefined });
-  const { user } = open(
-    {},
-    { "GET /appointments/a1": () => read.shift(), "POST /appointments/a1/cancel": () => answer },
-  );
-
-  await user.click(await button(he.agenda.cancel));
-
-  await notice(he.agenda.chargesUnknown);
-  expect(screen.getByText(he.agenda.cancelled)).toBeVisible();
-  expect(chargeLink()).not.toBeInTheDocument();
-});

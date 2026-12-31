@@ -80,11 +80,17 @@ used. The browser decides how the date and time fields look (24 hours or AM/PM).
 The agenda shows the time, the title and up to three participants of each session, then how many
 others there are.
 
+Deleting a session is for good: it disappears from the agenda, and its unpaid automatic charges are
+voided. When something was already paid for it, the screen names the amount before asking. The paid
+charges stay, with a note asking to review them.
+
 The payments screen separates what is due now (today or earlier in Israel, or without a due date)
 from what is upcoming (due later), which nobody owes yet. The charges of a client are separated in
 the same way.
-It shows one card per client with a charge, the most overdue first. A client with
-anything overdue is shown as late, even after paying a part. Voiding a charge or a payment cannot be
+It starts with three totals: due now, the part of it that is late, and what is expected later. They
+always cover every client in the list, even during a search by name. Then comes one row per client
+with a charge: the largest late amount first, then the largest amount due now, then by name. A dash
+means zero. Voiding a charge or a payment cannot be
 undone, so the screen asks first; a charge can be voided once its payments are void. A payment is
 dated today in Israel at the latest. If the connection is lost while a payment is being sent, it may
 have been recorded: check the list of payments before trying again.
@@ -125,10 +131,11 @@ tokens and safer storage are required before real users.
 | `POST /clients/{id}/archive`, `POST /clients/{id}/unarchive` | Hide from the default list, or show again |
 | `/services` | Same operations; fields: `name`, `default_price_agorot` |
 | `POST /appointments` | Create an appointment: `service_id`, `starts_at`, `ends_at`, optional `title`, `note` |
-| `GET /appointments?from=...&to=...` | List the appointments that overlap a period of at most 92 days, by start time, each with its `attendees`: `limit`, `offset`, `include_cancelled` |
-| `GET /appointments/{id}` | Read one appointment with its attendees; `charge_id` is the active automatic charge of each |
+| `GET /appointments?from=...&to=...` | List the appointments that overlap a period of at most 92 days, by start time, each with its `attendees`: `limit`, `offset`, `include_cancelled`; never the deleted ones |
+| `GET /appointments/{id}` | Read one appointment with its attendees; `charge_id` is the active automatic charge of each, and `paid_agorot` what was paid on all the active charges of the appointment |
 | `PATCH /appointments/{id}` | Change only the fields sent; `null` clears `title` or `note`, never `service_id` |
-| `POST /appointments/{id}/cancel`, `POST /appointments/{id}/uncancel` | Cancel, or schedule again |
+| `DELETE /appointments/{id}` | Delete for good (204); its automatic charges without a payment are voided |
+| `POST /appointments/{id}/cancel`, `POST /appointments/{id}/uncancel` | Cancel, or schedule again; the web application no longer uses them |
 | `POST /appointments/{id}/attendees` | Add a client: `client_id` (200 instead of 201 if already added); creates the automatic charge |
 | `PATCH /appointments/{id}/attendees/{client_id}` | Set `attendance`: `expected`, `present` or `absent` |
 | `DELETE /appointments/{id}/attendees/{client_id}` | Remove an attendee whose attendance is `expected` |
@@ -143,8 +150,9 @@ tokens and safer storage are required before real users.
 
 Every client, service, appointment, charge, payment and balance route requires the token and works only on the
 current account. A record of another account answers 404, like one that does not exist.
-These records are never deleted: archive clients and services, cancel appointments, void
-charges and payments.
+These records are never erased: archive clients and services, delete appointments, void
+charges and payments. A deleted appointment is only marked as such, so that payments stay
+traceable; from then on, every request about it answers 404 and it cannot be restored.
 
 A request that the current state forbids answers 409: changing a cancelled appointment,
 using an archived client or service, removing an attendee whose attendance is recorded,
@@ -171,7 +179,8 @@ ProDesk only records the payments you say you received; it never processes one.
 Each charge shows `paid_agorot`, `remaining_agorot` and `payment_status`: a `15000` charge
 with a `7500` payment is `partial`, then `paid` once nothing remains, and `unpaid` before any
 payment. It is `overdue` from the day after its `due_date`, Israel time, while something remains.
-It is `upcoming` while its `due_date` is after today, whatever is paid.
+It is `upcoming` while its `due_date` is after today, whatever is paid. `appointment_deleted` tells
+that its appointment was deleted: review the charge if it is still active.
 
 In a balance, `due_now_agorot` and `upcoming_agorot` add up to `remaining_agorot`, and
 `overdue_agorot` is a part of `due_now_agorot`. A charge without a due date is due now.
@@ -184,8 +193,9 @@ count in balances.
 Adding a client to an appointment whose service has a price creates the charge (`source` is
 `auto`): the service's name and price at that moment, due on the day of the appointment in
 Israel. These charges then follow the bookings, in the same database transaction:
-- Marking the client absent, removing the client, cancelling the appointment, or changing to a
-  service without a price voids the charge. Coming back from any of these creates a new one.
+- Marking the client absent, removing the client, cancelling or deleting the appointment, or changing to
+  a service without a price voids the charge. Coming back from any of these, except a deletion,
+  creates a new one.
 - Choosing the service of an old appointment that had none creates the charges.
 - A new service changes the service, description and amount. A new date changes only the due date,
   so an amount edited by hand stays.
@@ -197,6 +207,9 @@ Israel. These charges then follow the bookings, in the same database transaction
 
 Bookings made before this feature get no charge. Downgrading migration 0005 keeps every charge,
 but the automatic ones become manual for good and stop following the bookings.
+
+Migration 0006 marks the appointments that were already cancelled as deleted. Downgrading it keeps
+every deleted appointment, as a cancelled one.
 
 ### Sensitive data
 **Do not put sensitive data in `title`, `description`, `note` or `method`**: no card, bank account or

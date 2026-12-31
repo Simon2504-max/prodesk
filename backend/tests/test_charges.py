@@ -79,6 +79,7 @@ def test_create_and_read(api: TestClient, create: Callable, client_id: str) -> N
         "payment_status": "unpaid",
         "overdue": False,
         "upcoming": False,
+        "appointment_deleted": False,
         "due_date": None,
         "period_start": None,
         "period_end": None,
@@ -110,6 +111,18 @@ def test_a_cancelled_appointment_can_be_charged(
     api.post(f"/appointments/{appointment_id}/cancel")
 
     assert create(appointment_id=appointment_id)["appointment_id"] == appointment_id
+
+
+def test_a_deleted_appointment_cannot_be_charged(
+    api: TestClient, client_id: str, appointment_id: str
+) -> None:
+    api.delete(f"/appointments/{appointment_id}")
+    body = {"client_id": client_id, "description": "Demo", "amount_agorot": 15_000}
+
+    response = api.post("/charges", json=body | {"appointment_id": appointment_id})
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Not found"}
 
 
 def test_period_of_one_day_is_accepted(create: Callable) -> None:

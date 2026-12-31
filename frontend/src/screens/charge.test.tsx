@@ -348,3 +348,15 @@ it.each([
   expect(await amounts()).toHaveLength(3);
   expect(screen.queryAllByText(he.payments.automatic)).toHaveLength(lines);
 });
+
+it.each([
+  ["an automatic charge", { source: "auto", appointment_deleted: true }, true],
+  ["a void charge", { source: "auto", appointment_deleted: true, status: "void" }, false],
+  ["a manual charge", { source: "manual", appointment_deleted: true }, false],
+  ["a session still there", { source: "auto", appointment_deleted: false }, false],
+] as const)("asks to review a charge left by a deleted session: %s", async (_, changes, shown) => {
+  open([halfPaid(changes)]);
+
+  await detail(he.fields.amount);
+  expect(screen.queryAllByText(he.payments.sessionDeleted)).toHaveLength(shown ? 1 : 0);
+});

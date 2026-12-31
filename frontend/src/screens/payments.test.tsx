@@ -44,79 +44,117 @@ it("shows that the balances are loading, then that there is none", async () => {
   expect(within(empty).getByRole("link")).toHaveAttribute("href", "/payments/new");
 });
 
-it("shows one card per client, in the order of the API", async () => {
-  openLoggedIn("/payments", { "GET /balances": () => json(200, [LATE, PARTIAL, UNPAID, PAID]) });
+const rowNames = async () =>
+  (await cards()).map((row) => row.querySelector(".balance-name")?.textContent);
+/** Without the labels, which only screen readers get. */
+const rowAmounts = (row: HTMLElement | undefined) =>
+  [...(row?.children ?? [])].slice(1).map((cell) => cell.querySelector(".money, .zero > span")?.textContent);
+const total = (label: string) =>
+  screen.getByText(label, { selector: "dt" }).nextElementSibling?.querySelector(".money, .zero > span")
+    ?.textContent;
 
-  const shown = await cards();
-  const statuses = [
-    ["Late Demo", "200.10 ₪", he.paymentStatus.late],
-    ["Dana Demo", "75.00 ₪", he.paymentStatus.partial],
-    ["Noam Demo", "150.00 ₪", he.paymentStatus.unpaid],
-    ["Paid Demo", "0.00 ₪", he.paymentStatus.allPaid],
-  ] as const;
-  expect(shown).toHaveLength(statuses.length);
-  statuses.forEach(([name, remaining, status], index) => {
-    const card = shown[index] as HTMLElement;
-    expect(card).toHaveTextContent(name);
-    expect(card.querySelector(".amount")).toHaveTextContent(remaining);
-    expect(card.querySelector(".chip")).toHaveTextContent(status);
-  });
-  expect(shown[0]).toHaveTextContent(`${he.payments.paid}: 50.00 ₪`);
-  expect(shown[0]).toHaveTextContent(`${he.payments.overdue}: 100.20 ₪`);
-  expect(shown[1]).not.toHaveTextContent(he.payments.overdue);
-  expect(shown[0]).toHaveAttribute("href", "/payments/clients/c3");
-});
-
-it("adds up every client, over several pages, without another request", async () => {
-  const many = Array.from({ length: 100 }, (_, n) =>
-    balance({ client_id: `m${n}`, client_name: `Many ${n}`, remaining_agorot: 10 }),
-  );
-  const { fake } = openLoggedIn("/payments", {
-    "GET /balances": (url) => json(200, url.searchParams.get("offset") === "0" ? many : [LATE]),
-  });
-
-  const remaining = await screen.findByText(he.payments.totalDueNow);
-  expect(remaining.nextElementSibling).toHaveTextContent("210.10 ₪");
-  expect(screen.getByText(he.payments.totalOverdue).nextElementSibling).toHaveTextContent(
-    "100.20 ₪",
-  );
-  // The account, then the two pages.
-  expect(fake).toHaveBeenCalledTimes(3);
-});
-
-it("keeps what is upcoming apart from what is due now", async () => {
+it("shows one row per client, with a dash instead of zero", async () => {
   const both = balance({
     client_id: "c5",
     client_name: "Both Demo",
     remaining_agorot: 10_000,
     upcoming_agorot: 4_000,
   });
+  const rows = json(200, [LATE, both, PAID]);
+  openLoggedIn("/payments", { "GET /balances": () => rows });
+
+  const [late, mixed, paid] = await cards();
+  expect(rowAmounts(late)).toEqual(["200.10 ₪", "100.20 ₪", "–"]);
+  expect(rowAmounts(mixed)).toEqual(["60.00 ₪", "–", "40.00 ₪"]);
+  expect(rowAmounts(paid)).toEqual(["–", "–", "–"]);
+  expect(late).toHaveAttribute("href", "/payments/clients/c3");
+  // Screen readers get the label of each amount, and a word for the dash.
+  expect(late).toHaveAccessibleName(
+    new RegExp(`${he.payments.overdue}: ?100.20 ₪ ?${he.payments.expected}: ?${he.payments.zero}`),
+  );
+  expect(document.querySelector(".chip")).toBeNull();
+});
+
+it("sorts by late amount, then by amount due now, then by name", async () => {
+  const row = (name: string, overdue_agorot: number, remaining_agorot: number) =>
+    balance({ client_id: name, client_name: `${name} Demo`, overdue_agorot, remaining_agorot });
+  const rows = json(200, [
+    row("Dov", 0, 0),
+    row("Noa", 0, 500),
+    row("Avi", 0, 500),
+    row("Gil", 0, 9_000),
+    row("Ziv", 100, 100),
+    row("Tal", 1_000, 1_000),
+    row("Eli", 100, 2_000),
+  ]);
+  openLoggedIn("/payments", { "GET /balances": () => rows });
+
+  expect(await rowNames()).toEqual(
+    ["Tal", "Eli", "Ziv", "Gil", "Avi", "Noa", "Dov"].map((name) => `${name} Demo`),
+  );
+});
+
+it("adds up every client in three totals, over several pages, without another request", async () => {
+  const many = Array.from({ length: 100 }, (_, n) =>
+    balance({
+      client_id: `m${n}`,
+      client_name: `Many ${n}`,
+      remaining_agorot: 30,
+      upcoming_agorot: 20,
+    }),
+  );
+  const pages = [json(200, many), json(200, [LATE])];
+  const { fake } = openLoggedIn("/payments", { "GET /balances": () => pages.shift() as Response });
+
+  await cards();
+  expect(total(he.payments.dueNow)).toBe("210.10 ₪");
+  expect(total(he.payments.totalOverdue)).toBe("100.20 ₪");
+  expect(total(he.payments.expected)).toBe("20.00 ₪");
+  // The account, then the two pages.
+  expect(fake).toHaveBeenCalledTimes(3);
+});
+
+it("lists a client with only upcoming charges, and shows dashes in the other totals", async () => {
   const later = balance({
     client_id: "c6",
     client_name: "Later Demo",
-    total_paid_agorot: 500,
     remaining_agorot: 7_000,
     upcoming_agorot: 7_000,
   });
-  const rows = json(200, [LATE, both, later]);
+  const rows = json(200, [later]);
   openLoggedIn("/payments", { "GET /balances": () => rows });
 
-  const [late, mixed, upcoming] = await cards();
-  expect(late).not.toHaveTextContent(he.payments.upcoming);
-  expect(mixed?.querySelector(".amount")).toHaveTextContent("60.00 ₪");
-  expect(mixed).toHaveTextContent(`${he.payments.upcoming}: 40.00 ₪`);
-  expect(mixed?.querySelector(".chip")).toHaveTextContent(he.paymentStatus.unpaid);
-  // Nothing is owed yet, and the card says so.
-  expect(upcoming?.querySelector(".amount")?.textContent).toBe("0.00 ₪");
-  expect(upcoming).toHaveTextContent(`${he.payments.upcoming}: 70.00 ₪`);
-  expect(upcoming?.querySelector(".chip")?.textContent).toBe(he.paymentStatus.upcoming);
+  const [row] = await cards();
+  expect(rowAmounts(row)).toEqual(["–", "–", "70.00 ₪"]);
+  expect(total(he.payments.dueNow)).toBe("–");
+  expect(total(he.payments.totalOverdue)).toBe("–");
+  expect(total(he.payments.expected)).toBe("70.00 ₪");
+});
 
-  const total = (label: string) => screen.getByText(label).nextElementSibling;
-  expect(total(he.payments.totalDueNow)).toHaveTextContent("260.10 ₪");
-  expect(total(he.payments.totalOverdue)).toHaveTextContent("100.20 ₪");
-  const apart = total(he.payments.upcoming);
-  expect(apart).toHaveTextContent("110.00 ₪");
-  expect(apart?.parentElement).toHaveClass("quiet");
+it("searches by name in the rows already loaded, and keeps the totals", async () => {
+  const answers = [json(200, [LATE, PARTIAL, UNPAID]), json(200, [PARTIAL, UNPAID])];
+  const { user, fake } = openLoggedIn("/payments", {
+    "GET /balances": () => answers.shift() as Response,
+  });
+  await cards();
+  const search = () => screen.findByLabelText(he.payments.search);
+
+  await user.type(await search(), " dANA ");
+  expect(await rowNames()).toEqual(["Dana Demo"]);
+  expect(total(he.payments.dueNow)).toBe("425.10 ₪");
+  expect(fake).toHaveBeenCalledTimes(2);
+  // The name of a client stays out of the address.
+  expect(address()).toBe("/payments");
+
+  // The search stays when the other filter changes.
+  await user.click(await toggle());
+  expect(await search()).toHaveValue(" dANA ");
+  expect(await rowNames()).toEqual(["Dana Demo"]);
+
+  await user.type(await search(), "x");
+  expect(await screen.findByText(he.payments.noMatch)).toBeVisible();
+  await user.clear(await search());
+  expect(await cards()).toHaveLength(2);
 });
 
 it("keeps only the clients who owe, on request", async () => {

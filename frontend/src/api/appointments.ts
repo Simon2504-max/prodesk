@@ -22,7 +22,6 @@ export interface NewAppointment extends Omit<AppointmentValues, "title"> {
 
 export interface Appointment extends AppointmentValues {
   id: string;
-  status: "scheduled" | "cancelled";
   service_name: string | null;
   /** The title, or else the name of the service. Null only for an old session with neither. */
   display_title: string | null;
@@ -45,6 +44,8 @@ export interface AgendaAppointment extends Appointment {
 
 export interface AppointmentDetail extends Appointment {
   attendees: Attendee[];
+  /** Already paid on the charges of this session, former attendees included. */
+  paid_agorot: number;
 }
 
 // The ids can come from the address bar: each must stay one segment of the path.
@@ -52,9 +53,9 @@ const one = (id: string) => `/appointments/${encodeURIComponent(id)}`;
 const attendee = (id: string, clientId: string) =>
   `${one(id)}/attendees/${encodeURIComponent(clientId)}`;
 
-/** Every appointment that overlaps the period, cancelled ones included, by start time. */
+/** Every appointment that overlaps the period, by start time. */
 export function listAppointments({ from, to }: { from: string; to: string }) {
-  const period = new URLSearchParams({ from, to, include_cancelled: "true" });
+  const period = new URLSearchParams({ from, to });
   return allPages(PAGE_SIZE, (offset) =>
     getPrivate<AgendaAppointment[]>(`/appointments?${period}&limit=${PAGE_SIZE}&offset=${offset}`),
   );
@@ -76,8 +77,9 @@ export function updateAppointment(
   return patchPrivate(one(id), changes);
 }
 
-export function setCancelled(id: string, cancelled: boolean): Promise<Appointment> {
-  return postPrivate(`${one(id)}/${cancelled ? "cancel" : "uncancel"}`);
+/** For good. The API also voids the automatic charges that have no payment. */
+export function deleteAppointment(id: string): Promise<void> {
+  return deletePrivate(one(id));
 }
 
 /** For a client who is already there, the API changes nothing and returns the attendee. */

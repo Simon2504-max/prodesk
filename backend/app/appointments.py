@@ -67,8 +67,7 @@ def create(db: Session, account_id: uuid.UUID, values: dict[str, Any]) -> Appoin
     _check_period(
         values["starts_at"], values["ends_at"], longest=MAX_DURATION, end_field="ends_at"
     )
-    if values["service_id"] is not None:
-        _check_service(db, account_id, values["service_id"])
+    _check_service(db, account_id, values["service_id"])
     return records.create(db, Appointment, account_id, values)
 
 
@@ -106,6 +105,9 @@ def update(
     appointment = _get_for_change(db, account_id, appointment_id)
     if not changes:
         return appointment
+    # Saved before the service was required: the first change must choose one.
+    if appointment.service_id is None and "service_id" not in changes:
+        raise InvalidValue("service_id", "missing")
     _check_period(
         changes.get("starts_at", appointment.starts_at),
         changes.get("ends_at", appointment.ends_at),

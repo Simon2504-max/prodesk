@@ -130,6 +130,7 @@ class Appointment(AccountRecord):
 
     # Without its own index: the one above already starts with the account.
     account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("accounts.id"))
+    # Null only for the appointments saved before app.schemas required a service.
     service_id: Mapped[uuid.UUID | None]
     title: Mapped[str | None] = mapped_column(String(100))
     starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

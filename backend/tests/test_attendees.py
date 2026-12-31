@@ -18,7 +18,12 @@ NOT_FOUND = {"detail": "Not found"}
 @pytest.fixture
 def appointment(api: TestClient) -> str:
     """The URL of a scheduled appointment."""
-    body = {"starts_at": "2026-03-10T08:00:00Z", "ends_at": "2026-03-10T09:00:00Z"}
+    service = {"name": "Demo lesson", "default_price_agorot": 0}
+    body = {
+        "service_id": api.post("/services", json=service).json()["id"],
+        "starts_at": "2026-03-10T08:00:00Z",
+        "ends_at": "2026-03-10T09:00:00Z",
+    }
     return f"/appointments/{api.post('/appointments', json=body).json()['id']}"
 
 

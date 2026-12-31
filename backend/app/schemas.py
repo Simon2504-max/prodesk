@@ -212,7 +212,7 @@ class ServiceOut(RecordOut):
 
 class AppointmentCreate(RequestModel):
     title: RecordName | None = None
-    service_id: uuid.UUID | None = None
+    service_id: uuid.UUID
     starts_at: UtcDatetime
     ends_at: UtcDatetime
     note: Note | None = None
@@ -220,7 +220,7 @@ class AppointmentCreate(RequestModel):
 
 class AppointmentUpdate(UpdateModel):
     title: RecordName | None = None
-    service_id: uuid.UUID | None = None
+    service_id: uuid.UUID = None
     starts_at: UtcDatetime = None
     ends_at: UtcDatetime = None
     note: Note | None = None

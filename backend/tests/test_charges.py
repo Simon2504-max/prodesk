@@ -39,8 +39,12 @@ def service_id(api: TestClient) -> str:
 
 
 @pytest.fixture
-def appointment_id(api: TestClient) -> str:
-    body = {"starts_at": "2026-03-10T08:00:00Z", "ends_at": "2026-03-10T09:00:00Z"}
+def appointment_id(api: TestClient, service_id: str) -> str:
+    body = {
+        "service_id": service_id,
+        "starts_at": "2026-03-10T08:00:00Z",
+        "ends_at": "2026-03-10T09:00:00Z",
+    }
     return api.post("/appointments", json=body).json()["id"]
 
 

@@ -146,6 +146,16 @@ PERIOD = {"starts_at": "2026-03-10T08:00:00Z", "ends_at": "2026-03-10T09:00:00Z"
 DAY = {"from": "2026-03-10T00:00:00Z", "to": "2026-03-11T00:00:00Z"}
 
 
+def add_appointment(client: TestClient, headers: dict) -> dict:
+    """With a service of its own."""
+    body = {"name": "Demo", "default_price_agorot": 15_000}
+    service = client.post("/services", json=body, headers=headers).json()
+    body = PERIOD | {"service_id": service["id"]}
+    response = client.post("/appointments", json=body, headers=headers)
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
 @pytest.mark.parametrize("cancelled", [False, True])
 def test_appointments_of_another_account_cannot_be_reached(
     client: TestClient,
@@ -156,8 +166,7 @@ def test_appointments_of_another_account_cannot_be_reached(
 ) -> None:
     _, b = two_accounts
     as_a, as_b = login("a@example.com"), login("b@example.com")
-    own = client.post("/appointments", json=PERIOD, headers=as_a).json()
-    other = client.post("/appointments", json=PERIOD, headers=as_b).json()
+    own, other = add_appointment(client, as_a), add_appointment(client, as_b)
     if cancelled:
         # Otherwise a leaking "uncancel" would have nothing to change.
         client.post(f"/appointments/{other['id']}/cancel", headers=as_b)
@@ -204,7 +213,7 @@ def test_service_of_another_account_cannot_be_used(
     if archived:
         # Must not answer 409, which would reveal that the service exists.
         client.post(f"/services/{service['id']}/archive", headers=as_b)
-    own = client.post("/appointments", json=PERIOD, headers=as_a).json()
+    own = add_appointment(client, as_a)
     before = all_rows(connection, "appointments")
 
     for service_id in (service["id"], str(uuid.uuid4())):
@@ -233,14 +242,8 @@ def test_attendees_of_another_account_cannot_be_reached(
     # B's archived client must not answer 409, which would reveal that it exists.
     client.post(f"/clients/{b_other}/archive", headers=as_b)
 
-    def add_session(headers: dict) -> str:
-        body = {"name": "Demo", "default_price_agorot": 15_000}
-        service = client.post("/services", json=body, headers=headers).json()
-        body = PERIOD | {"service_id": service["id"]}
-        session = client.post("/appointments", json=body, headers=headers).json()
-        return f"/appointments/{session['id']}"
-
-    a_url, b_url = add_session(as_a), add_session(as_b)
+    a_session, b_session = add_appointment(client, as_a), add_appointment(client, as_b)
+    a_url, b_url = (f"/appointments/{one['id']}" for one in (a_session, b_session))
     for url, client_id, headers in ((a_url, a_client, as_a), (b_url, b_client, as_b)):
         response = client.post(
             f"{url}/attendees", json={"client_id": client_id}, headers=headers
@@ -261,7 +264,8 @@ def test_attendees_of_another_account_cannot_be_reached(
         ("DELETE", f"{b_url}/attendees/{b_client}", None),
         ("POST", f"{b_url}/cancel", None),
         ("POST", f"{b_url}/uncancel", None),
-        ("PATCH", b_url, {"service_id": None}),
+        ("PATCH", b_url, {"service_id": a_session["service_id"]}),
+        ("PATCH", b_url, {"service_id": b_session["service_id"]}),
         ("PATCH", b_url, {"starts_at": "2020-01-01T08:00:00Z"}),
     ]
     for client_id in (b_client, b_other, unknown):
@@ -350,16 +354,18 @@ def test_records_of_another_account_cannot_be_charged(
     as_a, as_b = login("a@example.com"), login("b@example.com")
     own = add_charge(client, as_a)
     others = {}
-    for field, resource, values, close in (
-        ("client_id", "clients", {"name": "Demo"}, "archive"),
-        ("service_id", "services", {"name": "Demo", "default_price_agorot": 0}, "archive"),
-        ("appointment_id", "appointments", PERIOD, "cancel"),
+    session = add_appointment(client, as_b)
+    person = client.post("/clients", json={"name": "Demo"}, headers=as_b).json()
+    for field, resource, record_id, close in (
+        ("client_id", "clients", person["id"], "archive"),
+        ("service_id", "services", session["service_id"], "archive"),
+        ("appointment_id", "appointments", session["id"], "cancel"),
     ):
-        record = client.post(f"/{resource}", json=values, headers=as_b).json()
         if closed:
             # Must not answer 409, which would reveal that the record exists.
-            client.post(f"/{resource}/{record['id']}/{close}", headers=as_b)
-        others[field] = record["id"]
+            response = client.post(f"/{resource}/{record_id}/{close}", headers=as_b)
+            assert response.status_code == 200
+        others[field] = record_id
     tables = ("clients", "services", "appointments", "charges")
     before = [all_rows(connection, table) for table in tables]
 

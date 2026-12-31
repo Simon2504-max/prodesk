@@ -1,15 +1,9 @@
 """Displayed titles, and the attendees in the list of appointments."""
 
-import uuid
 from collections.abc import Callable
-from datetime import UTC, datetime
 
-import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Connection, event
-from sqlalchemy.orm import Session
-
-from app.models import Appointment
 
 PERIOD = {"starts_at": "2026-03-10T08:00:00Z", "ends_at": "2026-03-10T09:00:00Z"}
 DAY = {"from": "2026-03-10T00:00:00Z", "to": "2026-03-11T00:00:00Z"}
@@ -39,20 +33,6 @@ def book(api: TestClient, session: str, name: str, **options) -> str:
 
 def listed(api: TestClient, params: dict | None = None, **options) -> list[dict]:
     return send(api, "GET", "/appointments", params=DAY | (params or {}), **options)
-
-
-@pytest.fixture
-def legacy(api: TestClient, db: Session) -> str:
-    """The URL of an appointment saved before the service was required."""
-    appointment = Appointment(
-        account_id=uuid.UUID(api.get("/me").json()["account"]["id"]),
-        created_at=datetime.now(UTC),
-        updated_at=datetime.now(UTC),
-        **{name: datetime.fromisoformat(value) for name, value in PERIOD.items()},
-    )
-    db.add(appointment)
-    db.commit()
-    return f"/appointments/{appointment.id}"
 
 
 def shown(record: dict) -> tuple:
@@ -87,8 +67,9 @@ def test_every_answer_has_the_current_displayed_title(api: TestClient) -> None:
 
 
 def test_an_old_appointment_without_a_service_has_no_displayed_title(
-    api: TestClient, legacy: str
+    api: TestClient, legacy_id: str
 ) -> None:
+    legacy = f"/appointments/{legacy_id}"
     assert shown(send(api, "GET", legacy)) == (None, None, None)
     (item,) = listed(api)
     assert shown(item) == (None, None, None)

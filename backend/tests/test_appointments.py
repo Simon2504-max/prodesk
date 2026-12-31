@@ -18,9 +18,10 @@ CONFLICT = {"detail": "Conflict"}
 
 
 @pytest.fixture
-def create(api: TestClient) -> Callable[..., dict]:
+def create(api: TestClient, service: dict) -> Callable[..., dict]:
     def _create(**values: object) -> dict:
-        response = api.post("/appointments", json=DEMO | values)
+        body = DEMO | {"service_id": service["id"]} | values
+        response = api.post("/appointments", json=body)
         assert response.status_code == 201, response.text
         return response.json()
 
@@ -67,13 +68,16 @@ def test_create_and_read(api: TestClient, create: Callable, service: dict) -> No
     assert response.json().items() >= created.items()
 
 
-def test_only_the_period_is_required(api: TestClient, create: Callable) -> None:
+def test_only_the_service_and_the_period_are_required(
+    api: TestClient, create: Callable
+) -> None:
     created = create()
-    assert created["title"] is created["note"] is created["service_id"] is None
+    assert created["title"] is created["note"] is None
 
     response = api.post("/appointments", json={})
     assert response.json() == {
         "detail": [
+            {"field": "service_id", "code": "missing"},
             {"field": "starts_at", "code": "missing"},
             {"field": "ends_at", "code": "missing"},
         ]
@@ -95,10 +99,13 @@ def test_update_changes_only_the_fields_sent(
     api: TestClient, create: Callable, service: dict, db: Session
 ) -> None:
     created = create(title="Demo", note="Demo note", service_id=service["id"])
+    workshop = {"name": "Demo workshop", "default_price_agorot": 20_000}
+    other = api.post("/services", json=workshop).json()["id"]
     url = f"/appointments/{created['id']}"
     age_all(db)
 
-    response = api.patch(url, json={"title": "Changed", "note": None, "service_id": None})
+    changes = {"title": "Changed", "note": None, "service_id": other}
+    response = api.patch(url, json=changes)
 
     assert response.status_code == 200
     updated = response.json()
@@ -106,8 +113,8 @@ def test_update_changes_only_the_fields_sent(
         "title": "Changed",
         "display_title": "Changed",
         "note": None,
-        "service_id": None,
-        "service_name": None,
+        "service_id": other,
+        "service_name": "Demo workshop",
         "updated_at": updated["updated_at"],
     }
     assert is_recent(updated["updated_at"])
@@ -180,7 +187,9 @@ def test_archived_service_is_refused_but_stays_where_it_is_used(
     api: TestClient, create: Callable, service: dict
 ) -> None:
     using = f"/appointments/{create(service_id=service['id'])['id']}"
-    other = f"/appointments/{create()['id']}"
+    workshop = {"name": "Demo workshop", "default_price_agorot": 20_000}
+    free = api.post("/services", json=workshop).json()["id"]
+    other = f"/appointments/{create(service_id=free)['id']}"
     api.post(f"/services/{service['id']}/archive")
     body = {"service_id": service["id"]}
 
@@ -206,6 +215,7 @@ def test_archived_service_is_refused_but_stays_where_it_is_used(
         ("note", ""),
         ("note", "x" * 501),
         ("note", "bad\x00note"),
+        ("service_id", None),
         ("service_id", "not-a-uuid"),
         ("starts_at", None),
         ("starts_at", "2026-03-10T08:30:00"),
@@ -227,13 +237,14 @@ def test_archived_service_is_refused_but_stays_where_it_is_used(
     ],
 )
 def test_invalid_values_are_refused_without_echo(
-    api: TestClient, create: Callable, field: str, value: object
+    api: TestClient, create: Callable, service: dict, field: str, value: object
 ) -> None:
     created = create()
+    valid = DEMO | {"service_id": service["id"]}
     url = f"/appointments/{created['id']}"
 
     for response in (
-        api.post("/appointments", json=DEMO | {field: value}),
+        api.post("/appointments", json=valid | {field: value}),
         api.patch(url, json={field: value}),
     ):
         assert response.status_code == 422
@@ -245,6 +256,26 @@ def test_invalid_values_are_refused_without_echo(
 
     assert api.get(url).json().items() >= created.items()
     assert len(titles(api)) == 1
+
+
+def test_an_old_appointment_can_only_be_edited_by_choosing_a_service(
+    api: TestClient, service: dict, legacy_id: str
+) -> None:
+    url = f"/appointments/{legacy_id}"
+    before = api.get(url).json()
+    assert before["service_id"] is None
+
+    for changes in ({"title": "Changed"}, {"note": "Changed", "service_id": None}):
+        refused = api.patch(url, json=changes)
+        assert refused.status_code == 422
+        assert [error["field"] for error in refused.json()["detail"]] == ["service_id"]
+    assert api.patch(url, json={}).status_code == 200
+    assert api.get(url).json() == before
+
+    changes = {"note": "Changed", "service_id": service["id"]}
+    assert api.patch(url, json=changes).json().items() >= changes.items()
+    # From then on, it is an appointment like any other.
+    assert api.patch(url, json={"title": "Changed"}).status_code == 200
 
 
 def test_longest_values_are_accepted(create: Callable) -> None:

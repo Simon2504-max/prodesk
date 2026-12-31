@@ -37,7 +37,7 @@ class Studio:
         body = {"name": name, "default_price_agorot": price}
         return self.call("POST", "/services", body)["id"]
 
-    def session(self, service_id: str | None, **values: str) -> str:
+    def session(self, service_id: str, **values: str) -> str:
         body = PERIOD | {"service_id": service_id} | values
         return self.call("POST", "/appointments", body)["id"]
 
@@ -174,7 +174,9 @@ OPERATIONS = {
     "absent": lambda studio, session, client: studio.mark(session, client, "absent"),
     "remove": lambda studio, session, client: studio.remove(session, client),
     "cancel": lambda studio, session, client: studio.cancel(session),
-    "no service": lambda studio, session, client: studio.change(session, service_id=None),
+    "free service": lambda studio, session, client: studio.change(
+        session, service_id=studio.service(0)
+    ),
     "move": lambda studio, session, client: studio.change(session, **NEXT_DAY),
     "other service": lambda studio, session, client: studio.change(
         session, service_id=studio.service(20_000, "Demo workshop")
@@ -257,9 +259,11 @@ def test_cancelling_voids_the_charge_left_by_a_removed_client(
     assert studio.charges(dana) == []
 
 
-@pytest.mark.parametrize("price", [None, 0])
-def test_without_a_price_nothing_is_created(studio: Studio, price: int | None) -> None:
-    session = studio.session(None if price is None else studio.service(price))
+@pytest.mark.parametrize("legacy", [False, True])
+def test_without_a_price_nothing_is_created(
+    studio: Studio, legacy_id: str, legacy: bool
+) -> None:
+    session = legacy_id if legacy else studio.session(studio.service(0))
     client = studio.client()
 
     studio.add(session, client)
@@ -297,15 +301,34 @@ def test_a_new_service_updates_the_unpaid_charge(
     assert after["updated_at"] > before["updated_at"]
 
 
-@pytest.mark.parametrize("price", [None, 0])
+def test_choosing_the_service_of_an_old_session_charges_who_is_not_absent(
+    studio: Studio, lesson: str, legacy_id: str
+) -> None:
+    expected, present, absent, archived = (
+        studio.client(name) for name in ("Expected", "Present", "Absent", "Archived")
+    )
+    for client in (expected, present, absent, archived):
+        studio.add(legacy_id, client)
+    studio.mark(legacy_id, present, "present")
+    studio.mark(legacy_id, absent, "absent")
+    studio.archive(archived)
+    assert studio.charges(void=True) == []
+
+    studio.change(legacy_id, service_id=lesson)
+
+    charges = studio.charges(void=True)
+    assert {charge["client_id"] for charge in charges} == {expected, present}
+    assert {(c["amount_agorot"], c["due_date"]) for c in charges} == {(15_000, "2026-03-10")}
+
+
 def test_without_a_price_any_more_the_charge_is_voided_then_created_again(
-    studio: Studio, session: str, lesson: str, dana: str, price: int | None
+    studio: Studio, session: str, lesson: str, dana: str
 ) -> None:
     absent = studio.client("Absent")
     studio.add(session, absent)
     studio.mark(session, absent, "absent")
 
-    studio.change(session, service_id=None if price is None else studio.service(price))
+    studio.change(session, service_id=studio.service(0))
     assert studio.charges() == []
 
     studio.change(session, service_id=lesson)
@@ -392,7 +415,7 @@ def test_an_archived_client_never_gets_a_new_charge(
     studio.mark(session, dana, "present")
     studio.cancel(session)
     studio.uncancel(session)
-    studio.change(session, service_id=None)
+    studio.change(session, service_id=studio.service(0))
     studio.change(session, service_id=lesson)
 
     assert studio.charges(dana, void=True) == voided
@@ -474,8 +497,6 @@ def test_the_due_date_is_the_date_in_israel(
     assert studio.charge(dana)["due_date"] == due_date
 
     client = studio.client("Noa Demo")
-    studio.add(studio.session(None, starts_at=starts_at, ends_at=ends_at), client)
-    assert studio.charges(client) == []
     lesson = studio.charge(dana)["service_id"]
     studio.add(studio.session(lesson, starts_at=starts_at, ends_at=ends_at), client)
     assert studio.charge(client)["due_date"] == due_date

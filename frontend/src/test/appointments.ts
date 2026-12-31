@@ -18,8 +18,9 @@ function client(id: string, name: string): Client {
 export function attendee(
   { id, name }: Client,
   attendance: Attendee["attendance"] = "expected",
+  charge_id: string | null = null,
 ): Attendee {
-  return { client_id: id, client_name: name, attendance };
+  return { client_id: id, client_name: name, attendance, charge_id };
 }
 
 /** Sunday 3 January 2027, from 10:00 to 11:00 in Israel. */

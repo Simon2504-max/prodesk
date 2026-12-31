@@ -24,6 +24,8 @@ export interface Attendee {
   client_id: string;
   client_name: string;
   attendance: Attendance;
+  /** The active charge the API created for this client in this session. */
+  charge_id: string | null;
 }
 
 export interface AppointmentDetail extends Appointment {

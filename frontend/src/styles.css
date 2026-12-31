@@ -626,6 +626,15 @@ h2 {
   white-space: nowrap;
 }
 
+/* The links to a charge. */
+.attendee-name a,
+.notice a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--target-min);
+  padding-inline: var(--space-1);
+}
+
 /* The text and the chip also tell the state: the color only repeats it. */
 .mark[aria-pressed="true"] {
   border-width: 2px;

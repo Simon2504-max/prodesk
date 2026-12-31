@@ -25,6 +25,8 @@ export interface Charge extends NewCharge {
   remaining_agorot: number;
   payment_status: "unpaid" | "partial" | "paid";
   overdue: boolean;
+  /** Automatic charges are created by the API when a client is added to a session. */
+  source: "manual" | "auto";
   status: "active" | "void";
 }
 

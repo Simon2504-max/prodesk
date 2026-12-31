@@ -10,7 +10,8 @@ import {
   setAttendance,
   setCancelled,
 } from "../api/appointments";
-import { type Client, clients, listActive, services } from "../api/records";
+import { getCharge } from "../api/charges";
+import { type Client, clients, listActive, type Service, services } from "../api/records";
 import { useAction } from "../api/useAction";
 import { FormField } from "../components/FormField";
 import { Loader } from "../components/Loader";
@@ -28,7 +29,7 @@ export function AppointmentScreen() {
   return (
     <div className="record">
       <Loader key={id} load={() => loadSession(id)}>
-        {({ session, serviceName }) => <Session loaded={session} serviceName={serviceName} />}
+        {({ session, service }) => <Session loaded={session} service={service} />}
       </Loader>
     </div>
   );
@@ -37,27 +38,57 @@ export function AppointmentScreen() {
 async function loadSession(id: string) {
   const session = await getAppointment(id);
   const service = session.service_id === null ? null : await services.get(session.service_id);
-  return { session, serviceName: service?.name ?? null };
+  return { session, service };
+}
+
+/** What an action did to the charges. */
+interface ChargeNotice {
+  text: string;
+  /** Whose charge, when the action was about one client. */
+  name?: string;
+  chargeId?: string | null;
 }
 
 interface SessionProps {
   loaded: AppointmentDetail;
-  serviceName: string | null;
+  service: Service | null;
 }
 
-function Session({ loaded, serviceName }: SessionProps) {
+function Session({ loaded, service }: SessionProps) {
   const { agenda, fields, records, errors } = useStrings();
   const state = useLocation().state as ListState | null;
   const [session, setSession] = useState(loaded);
+  const [notice, setNotice] = useState<ChargeNotice | null>(null);
   const { sending, failure, run } = useAction();
   const cancelled = session.status === "cancelled";
   const { date } = toLocal(session.starts_at);
 
   const toggle = () =>
     run(async () => {
+      setNotice(null);
       const updated = await setCancelled(session.id, !cancelled);
-      setSession((shown) => ({ ...shown, ...updated }));
+      // The answer has no attendees, but their charges changed: they are read again.
+      const fresh = await getAppointment(session.id).catch(() => null);
+      const attendees =
+        fresh?.attendees ?? session.attendees.map((one) => ({ ...one, charge_id: null }));
+      setSession({ ...updated, attendees });
+      const text = fresh ? chargesText(session.attendees, attendees) : agenda.chargesUnknown;
+      setNotice(text === "" ? null : { text });
     });
+
+  /** After cancelling or restoring the whole session. */
+  function chargesText(before: Attendee[], after: Attendee[]): string {
+    const ids = (attendees: Attendee[]) =>
+      attendees.map(({ charge_id }) => charge_id).filter((id) => id !== null);
+    const [old, current] = [ids(before), ids(after)];
+    if (cancelled) return current.some((id) => !old.includes(id)) ? agenda.chargesCreated : "";
+    return [
+      old.some((id) => !current.includes(id)) && agenda.chargesCancelled,
+      current.length > 0 && agenda.chargesKept,
+    ]
+      .filter(Boolean)
+      .join(" ");
+  }
 
   return (
     <>
@@ -83,11 +114,11 @@ function Session({ loaded, serviceName }: SessionProps) {
           <dd>
             <SessionTime {...session} />
           </dd>
-          {serviceName !== null && (
+          {service && (
             <>
               <dt>{fields.service}</dt>
               <dd>
-                <bdi>{serviceName}</bdi>
+                <bdi>{service.name}</bdi>
               </dd>
             </>
           )}
@@ -118,8 +149,11 @@ function Session({ loaded, serviceName }: SessionProps) {
       </section>
       <Attendees
         sessionId={session.id}
+        service={service}
         attendees={session.attendees}
         locked={cancelled}
+        notice={notice}
+        onNotice={setNotice}
         onChange={(change) =>
           setSession((shown) => ({ ...shown, attendees: change(shown.attendees) }))
         }
@@ -130,13 +164,17 @@ function Session({ loaded, serviceName }: SessionProps) {
 
 interface AttendeesProps {
   sessionId: string;
+  service: Service | null;
   attendees: Attendee[];
   /** The attendance of a cancelled session cannot change. */
   locked: boolean;
+  notice: ChargeNotice | null;
+  onNotice: (notice: ChargeNotice | null) => void;
   onChange: (change: (attendees: Attendee[]) => Attendee[]) => void;
 }
 
-function Attendees({ sessionId, attendees, locked, onChange }: AttendeesProps) {
+function Attendees(props: AttendeesProps) {
+  const { sessionId, service, attendees, locked, notice, onNotice, onChange } = props;
   const { agenda, attendance } = useStrings();
   const heading = useRef<HTMLHeadingElement>(null);
   const summary = ATTENDANCES.map((value) => {
@@ -153,11 +191,52 @@ function Attendees({ sessionId, attendees, locked, onChange }: AttendeesProps) {
     );
   }
 
-  async function remove(clientId: string) {
+  function noChargeText(): string {
+    if (!service) return agenda.noChargeWithoutService;
+    if (service.default_price_agorot === 0) return agenda.noChargeWithoutPrice;
+    return agenda.noCharge;
+  }
+
+  function announceOwed({ client_name: name, charge_id: chargeId }: Attendee) {
+    onNotice({ name, chargeId, text: chargeId ? agenda.chargeCreated : noChargeText() });
+  }
+
+  async function add(clientId: string) {
+    onNotice(null);
+    const added = await addAttendee(sessionId, clientId);
+    show(added);
+    announceOwed(added);
+  }
+
+  async function mark(before: Attendee, value: Attendance) {
+    onNotice(null);
+    const after = await setAttendance(sessionId, before.client_id, value);
+    show(after);
+    const { client_name: name, charge_id: chargeId } = after;
+    if (value !== "absent") {
+      if (before.attendance === "absent" && !before.charge_id) announceOwed(after);
+    } else if (chargeId) {
+      // The API keeps a charge only when it has payments.
+      onNotice({ name, chargeId, text: agenda.chargeKept });
+    } else if (before.charge_id) {
+      onNotice({ name, text: agenda.chargeCancelled });
+    }
+  }
+
+  async function remove({ client_id: clientId, client_name: name, charge_id }: Attendee) {
+    onNotice(null);
     await removeAttendee(sessionId, clientId);
     onChange((shown) => shown.filter(({ client_id }) => client_id !== clientId));
     // The button is gone: keyboard users continue from the top of the list.
     heading.current?.focus();
+    if (!charge_id) return;
+    // The answer is empty: only the charge itself tells whether it was cancelled.
+    const charge = await getCharge(charge_id).catch(() => null);
+    if (charge?.status === "void") onNotice({ name, text: agenda.chargeCancelled });
+    else {
+      const text = charge ? agenda.chargeKept : agenda.chargeUnknown;
+      onNotice({ name, chargeId: charge_id, text });
+    }
   }
 
   return (
@@ -168,6 +247,26 @@ function Attendees({ sessionId, attendees, locked, onChange }: AttendeesProps) {
       <p role="status" className="summary">
         {attendees.length > 0 ? summary : agenda.noAttendees}
       </p>
+      {/* Always present: screen readers announce changes inside an existing region. */}
+      <p role="status" aria-live="polite" className="notice">
+        {notice && (
+          <>
+            {notice.name && (
+              <>
+                <bdi>{notice.name}</bdi>
+                {": "}
+              </>
+            )}
+            {notice.text}
+            {notice.chargeId && (
+              <>
+                {" "}
+                <Link to={`/payments/charges/${notice.chargeId}`}>{agenda.toCharge}</Link>
+              </>
+            )}
+          </>
+        )}
+      </p>
       {attendees.length > 0 && (
         <ul className="attendees">
           {attendees.map((attendee) => (
@@ -175,10 +274,8 @@ function Attendees({ sessionId, attendees, locked, onChange }: AttendeesProps) {
               key={attendee.client_id}
               attendee={attendee}
               locked={locked}
-              onSet={async (value) =>
-                show(await setAttendance(sessionId, attendee.client_id, value))
-              }
-              onRemove={() => remove(attendee.client_id)}
+              onSet={(value) => mark(attendee, value)}
+              onRemove={() => remove(attendee)}
             />
           ))}
         </ul>
@@ -190,7 +287,7 @@ function Attendees({ sessionId, attendees, locked, onChange }: AttendeesProps) {
               choices={active.filter(
                 ({ id }) => !attendees.some(({ client_id }) => client_id === id),
               )}
-              onAdd={async (clientId) => show(await addAttendee(sessionId, clientId))}
+              onAdd={add}
             />
           )}
         </Loader>
@@ -209,14 +306,23 @@ interface RowProps {
 function AttendeeRow({ attendee, locked, onSet, onRemove }: RowProps) {
   const { agenda, attendance, errors } = useStrings();
   const { sending, failure, run } = useAction();
-  const { client_name: name, attendance: current } = attendee;
+  const { client_name: name, attendance: current, charge_id: chargeId } = attendee;
 
   return (
     <li>
       <p className="attendee-name">
         <bdi>{name}</bdi>
         <AttendanceChip attendance={current} />
+        {chargeId && (
+          <Link to={`/payments/charges/${chargeId}`} aria-label={`${agenda.toCharge}: ${name}`}>
+            {agenda.toCharge}
+          </Link>
+        )}
       </p>
+      {/* Nothing is owed, but the API never cancels a charge that has payments. */}
+      {chargeId && (locked || current === "absent") && (
+        <p className="hint">{agenda.reviewCharge}</p>
+      )}
       {!locked && (
         <div className="actions" role="group" aria-label={name}>
           {ATTENDANCES.map((value) => (

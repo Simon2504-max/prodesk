@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router";
 import {
-  type Appointment,
+  type AppointmentDetail,
   type AppointmentValues,
   createAppointment,
   getAppointment,
@@ -71,7 +71,7 @@ async function loadForEdit(id: string) {
 }
 
 interface FormProps {
-  session: Appointment | null;
+  session: AppointmentDetail | null;
   choices: Service[];
   firstDate: string;
 }
@@ -91,6 +91,13 @@ function AppointmentForm({ session, choices, firstDate }: FormProps) {
 
   const { period, problems: periodProblems } = readPeriod(when, session);
   const problems = { title: checkTitle(title), note: checkNote(note), ...periodProblems };
+  const saved = session && periodFields(session);
+  const chargesFollow =
+    session !== null &&
+    session.attendees.length > 0 &&
+    (serviceId !== (session.service_id ?? "") ||
+      when.date !== saved?.date ||
+      when.startTime !== saved.startTime);
   const error = (field: keyof typeof problems) => {
     const problem = checked && problems[field];
     return problem && strings.validation[problem];
@@ -189,6 +196,10 @@ function AppointmentForm({ session, choices, firstDate }: FormProps) {
           />
           {strings.fields.endsNextDay}
         </label>
+        {/* Always present: screen readers announce changes inside an existing region. */}
+        <p role="status" aria-live="polite" className="hint">
+          {chargesFollow && strings.agenda.chargesFollow}
+        </p>
         <FormField
           kind="multiline"
           label={strings.fields.note}

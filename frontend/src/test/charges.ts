@@ -13,6 +13,7 @@ export function charge(changes: Partial<ChargeDetail> = {}): ChargeDetail {
     remaining_agorot: 15_000,
     payment_status: "unpaid",
     overdue: false,
+    source: "manual",
     due_date: "2027-01-10",
     period_start: null,
     period_end: null,

@@ -164,6 +164,57 @@ def test_charges_migration_keeps_existing_records(
     assert connection.scalar(text("SELECT count(*) FROM charges")) == 0
 
 
+def test_automatic_charges_migration_keeps_existing_records(
+    connection: Connection, db: Session
+) -> None:
+    account_id = add_account(db)
+    client_id = add_record(db, Client, account_id)
+    appointment_id = add_appointment(db, account_id)
+    links = {"client_id": client_id, "appointment_id": appointment_id}
+    charge_id = add_charge(db, account_id, **links, source="auto")
+    add_charge(db, account_id, **links, source="auto", status="void", voided_at=NOW)
+    add_charge(db, account_id, **links)
+    add_payment(db, account_id, charge_id)
+    db.commit()
+
+    def existing() -> list[tuple]:
+        columns = "id, client_id, appointment_id, amount_agorot, status, voided_at"
+        return [
+            tuple(row)
+            for query in (f"SELECT {columns} FROM charges", "SELECT * FROM payments")
+            for row in connection.execute(text(f"{query} ORDER BY id"))
+        ]
+
+    before = existing()
+    assert len(before) == 4
+
+    command.downgrade(alembic_config(connection), "0004")
+    columns = {column["name"] for column in inspect(connection).get_columns("charges")}
+    assert "source" not in columns
+    assert existing() == before
+
+    command.upgrade(alembic_config(connection), "0005")
+    assert existing() == before
+    assert set(connection.scalars(text("SELECT source FROM charges"))) == {"manual"}
+
+
+def test_database_refuses_two_active_automatic_charges(db: Session) -> None:
+    account_id = add_account(db)
+    links = {
+        "client_id": add_record(db, Client, account_id),
+        "appointment_id": add_appointment(db, account_id),
+    }
+    for _ in range(2):
+        add_charge(db, account_id, **links)
+        add_charge(db, account_id, **links, source="auto", status="void", voided_at=NOW)
+    add_charge(db, account_id, **links, source="auto")
+    other = links | {"client_id": add_record(db, Client, account_id)}
+    add_charge(db, account_id, **other, source="auto")
+
+    with pytest.raises(IntegrityError, match="uq_charges_active_auto"):
+        add_charge(db, account_id, **links, source="auto")
+
+
 def test_database_refuses_an_email_that_is_not_lowercase(db: Session) -> None:
     account = Account(id=uuid.uuid4(), name="Demo Studio")
     db.add(account)
@@ -284,6 +335,8 @@ DAY_1, DAY_2 = date(2026, 1, 1), date(2026, 1, 2)
         ({"period_start": DAY_1}, "period_complete"),
         ({"period_end": DAY_1}, "period_complete"),
         ({"period_start": DAY_2, "period_end": DAY_1}, "period_order"),
+        ({"source": "other"}, "source_valid"),
+        ({"source": "auto"}, "auto_has_appointment"),
     ],
 )
 def test_database_refuses_invalid_charges(

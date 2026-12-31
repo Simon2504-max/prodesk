@@ -338,3 +338,13 @@ it("ends the session when adding a payment answers 401", async () => {
   await waitFor(() => expect(address()).toBe("/login"));
   expect(getToken()).toBeNull();
 });
+
+it.each([
+  ["auto", 1],
+  ["manual", 0],
+] as const)("tells whether a charge was created automatically: %s", async (source, lines) => {
+  open([charge({ source })]);
+
+  expect(await amounts()).toHaveLength(3);
+  expect(screen.queryAllByText(he.payments.automatic)).toHaveLength(lines);
+});

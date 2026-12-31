@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { getToken } from "../auth/session";
 import { he } from "../i18n/he";
 import { address, openLoggedIn, sent } from "../test/app";
-import { LESSON, session } from "../test/appointments";
+import { attendee, DANA, LESSON, session } from "../test/appointments";
 import { json } from "../test/fakes";
 
 const RAW = "raw server text";
@@ -235,4 +235,35 @@ it("disables the button while sending, and ends the session on a 401", async () 
 
   await waitFor(() => expect(address()).toBe("/login"));
   expect(getToken()).toBeNull();
+});
+
+it("says that unpaid charges follow a new service or start, and only then", async () => {
+  const booked = json(200, session({ attendees: [attendee(DANA, "expected", "h1")] }));
+  const { user } = openLoggedIn(EDIT, { ...active, "GET /appointments/a1": () => booked });
+  const note = () => screen.queryByText(he.agenda.chargesFollow);
+
+  await set(he.fields.endTime, "11:30");
+  await user.type(await field(he.fields.title), " changed");
+  expect(note()).not.toBeInTheDocument();
+
+  await user.selectOptions(await field(he.fields.service), LESSON.name);
+  expect(note()).toHaveAttribute("aria-live", "polite");
+  await user.selectOptions(await field(he.fields.service), he.agenda.noService);
+  expect(note()).not.toBeInTheDocument();
+
+  await set(he.fields.startTime, "10:15");
+  expect(note()).toBeVisible();
+  await set(he.fields.startTime, "10:00");
+  expect(note()).not.toBeInTheDocument();
+  await set(he.fields.date, "2027-01-04");
+  expect(note()).toBeVisible();
+});
+
+it("says nothing about charges when nobody attends", async () => {
+  const empty = json(200, session());
+  openLoggedIn(EDIT, { ...active, "GET /appointments/a1": () => empty });
+
+  await set(he.fields.startTime, "10:15");
+
+  expect(screen.queryByText(he.agenda.chargesFollow)).not.toBeInTheDocument();
 });

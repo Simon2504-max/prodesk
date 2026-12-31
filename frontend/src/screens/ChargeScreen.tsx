@@ -110,6 +110,7 @@ function ChargeContent({ charge: loaded, client, service }: LoadedCharge) {
           <bdi>{charge.description}</bdi>
         </h1>
         <ChargeChips charge={charge} />
+        {charge.source === "auto" && <p className="hint">{payments.automatic}</p>}
         <ChargeDetails charge={charge} client={client} service={service} />
         {!voided && !outdated && (
           <div className="actions">

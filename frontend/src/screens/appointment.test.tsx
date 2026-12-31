@@ -5,6 +5,7 @@ import { getToken } from "../auth/session";
 import { he } from "../i18n/he";
 import { address, openLoggedIn, sent } from "../test/app";
 import { attendee, DANA, LESSON, NOAM, session } from "../test/appointments";
+import { charge } from "../test/charges";
 import { json, noContent } from "../test/fakes";
 
 const RAW = "raw server text";
@@ -236,4 +237,174 @@ it.each([
 
   await waitFor(() => expect(address()).toBe("/login"));
   expect(getToken()).toBeNull();
+});
+
+const PRICED = { service_id: "s1" };
+const service = { "GET /services/s1": () => json(200, LESSON) };
+const ADD = "POST /appointments/a1/attendees";
+const CHARGE = "/payments/charges/h1";
+/** The message about charges, once it is there. */
+const notice = async (text: string) => {
+  const found = await screen.findByText(text, { exact: false, selector: "[role=status]" });
+  expect(found).toHaveAttribute("aria-live", "polite");
+  return found;
+};
+const addDana = async (user: ReturnType<typeof open>["user"]) => {
+  await user.selectOptions(await screen.findByLabelText(he.fields.client), "Dana Demo");
+  await user.click(await button(he.agenda.addAttendee));
+};
+const press = async (user: ReturnType<typeof open>["user"], name: string) =>
+  user.click(within(await row("Dana Demo")).getByRole("button", { name }));
+const chargeLink = () => screen.queryByRole("link", { name: `${he.agenda.toCharge}: Dana Demo` });
+
+it("announces the charge of an added client, with a link to it", async () => {
+  const added = json(201, attendee(DANA, "expected", "h1"));
+  const { user } = open(PRICED, { ...service, [ADD]: () => added });
+
+  await addDana(user);
+
+  const message = await notice(he.agenda.chargeCreated);
+  expect(message).toHaveTextContent("Dana Demo");
+  expect(within(message).getByRole("link")).toHaveAttribute("href", CHARGE);
+  expect(chargeLink()).toHaveAttribute("href", CHARGE);
+});
+
+it.each([
+  ["no service", null, he.agenda.noChargeWithoutService],
+  ["no price", { ...LESSON, default_price_agorot: 0 }, he.agenda.noChargeWithoutPrice],
+])("explains that nothing was charged: %s", async (_, found, text) => {
+  const answers = { added: json(201, attendee(DANA)), service: json(200, found) };
+  const { user } = open(found ? PRICED : {}, {
+    "GET /services/s1": () => answers.service,
+    [ADD]: () => answers.added,
+  });
+
+  await addDana(user);
+
+  expect(within(await notice(text)).queryByRole("link")).not.toBeInTheDocument();
+  expect(chargeLink()).not.toBeInTheDocument();
+});
+
+it("says that marking absent cancelled the charge, and that coming back charges again", async () => {
+  const answers = [
+    json(200, attendee(DANA, "absent")),
+    json(200, attendee(DANA, "present", "h2")),
+  ];
+  const { user } = open(
+    { ...PRICED, attendees: [attendee(DANA, "expected", "h1")] },
+    { ...service, [`PATCH ${ROW}`]: () => answers.shift() },
+  );
+
+  await press(user, he.attendance.absent);
+  await notice(he.agenda.chargeCancelled);
+  expect(chargeLink()).not.toBeInTheDocument();
+
+  await press(user, he.attendance.present);
+  const message = await notice(he.agenda.chargeCreated);
+  expect(within(message).getByRole("link")).toHaveAttribute("href", "/payments/charges/h2");
+  expect(screen.queryByText(he.agenda.reviewCharge)).not.toBeInTheDocument();
+});
+
+it("says nothing about the charge when marking present keeps it", async () => {
+  const answer = json(200, attendee(DANA, "present", "h1"));
+  const { user } = open(
+    { ...PRICED, attendees: [attendee(DANA, "expected", "h1")] },
+    { ...service, [`PATCH ${ROW}`]: () => answer },
+  );
+
+  await press(user, he.attendance.present);
+
+  expect(await screen.findByText(summary(1, 0, 0))).toBeVisible();
+  expect(document.querySelector("p[aria-live]")).toBeEmptyDOMElement();
+  expect(chargeLink()).toBeVisible();
+});
+
+it("asks to review the charge of an absent client when it has payments", async () => {
+  const answer = json(200, attendee(DANA, "absent", "h1"));
+  const { user } = open(
+    { ...PRICED, attendees: [attendee(DANA, "expected", "h1")] },
+    { ...service, [`PATCH ${ROW}`]: () => answer },
+  );
+
+  await press(user, he.attendance.absent);
+
+  const message = await notice(he.agenda.chargeKept);
+  expect(within(message).getByRole("link")).toHaveAttribute("href", CHARGE);
+  // Stays after the message is gone.
+  expect(screen.getByText(he.agenda.reviewCharge)).toBeVisible();
+});
+
+it.each([
+  ["cancelled", 200, "void", he.agenda.chargeCancelled, false],
+  ["kept", 200, "active", he.agenda.chargeKept, true],
+  ["unknown", 500, "active", he.agenda.chargeUnknown, true],
+] as const)("tells what a removal did to the charge: %s", async (_, code, status, text, linked) => {
+  const answers = { removed: noContent(), charge: json(code, charge({ status })) };
+  const { user } = open(
+    { ...PRICED, attendees: [attendee(DANA, "expected", "h1")] },
+    {
+      ...service,
+      [`DELETE ${ROW}`]: () => answers.removed,
+      "GET /charges/h1": () => answers.charge,
+    },
+  );
+
+  await press(user, he.agenda.remove);
+
+  const message = await notice(text);
+  expect(message).toHaveTextContent("Dana Demo");
+  expect(within(message).queryAllByRole("link")).toHaveLength(linked ? 1 : 0);
+  expect(screen.getByText(he.agenda.noAttendees)).toBeVisible();
+});
+
+it("reads the charges again after cancelling and restoring", async () => {
+  const people = (dana: string | null, noam: string | null) => [
+    attendee(DANA, "expected", dana),
+    attendee(NOAM, "present", noam),
+  ];
+  const read = [people("h1", "h2"), people(null, "h2"), people("h3", "h2")].map((attendees) =>
+    json(200, session({ ...PRICED, attendees })),
+  );
+  const answers = {
+    cancelled: json(200, { ...session(PRICED), status: "cancelled", attendees: undefined }),
+    restored: json(200, { ...session(PRICED), attendees: undefined }),
+  };
+  const { user } = open(
+    {},
+    {
+      ...service,
+      "GET /appointments/a1": () => read.shift(),
+      "POST /appointments/a1/cancel": () => answers.cancelled,
+      "POST /appointments/a1/uncancel": () => answers.restored,
+    },
+  );
+
+  await user.click(await button(he.agenda.cancel));
+  expect(await notice(he.agenda.chargesCancelled)).toHaveTextContent(he.agenda.chargesKept);
+  expect(chargeLink()).not.toBeInTheDocument();
+  // Only the charge that was kept is to be reviewed.
+  expect(screen.getAllByText(he.agenda.reviewCharge)).toHaveLength(1);
+
+  await user.click(await button(he.agenda.uncancel));
+  await notice(he.agenda.chargesCreated);
+  expect(chargeLink()).toHaveAttribute("href", "/payments/charges/h3");
+  expect(screen.queryByText(he.agenda.reviewCharge)).not.toBeInTheDocument();
+});
+
+it("still shows the cancellation when the charges cannot be read again", async () => {
+  const read = [
+    json(200, session({ attendees: [attendee(DANA, "expected", "h1")] })),
+    json(500, { detail: RAW }),
+  ];
+  const answer = json(200, { ...session(), status: "cancelled", attendees: undefined });
+  const { user } = open(
+    {},
+    { "GET /appointments/a1": () => read.shift(), "POST /appointments/a1/cancel": () => answer },
+  );
+
+  await user.click(await button(he.agenda.cancel));
+
+  await notice(he.agenda.chargesUnknown);
+  expect(screen.getByText(he.agenda.cancelled)).toBeVisible();
+  expect(chargeLink()).not.toBeInTheDocument();
 });

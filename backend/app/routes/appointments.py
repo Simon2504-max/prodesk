@@ -1,11 +1,12 @@
 import uuid
+from collections.abc import Sequence
 from typing import Annotated
 
 from fastapi import APIRouter, Query, Response, status
 
-from app import appointments, records
+from app import appointments, auto_charges, records
 from app.deps import CurrentAccount, SessionDep
-from app.models import Appointment
+from app.models import Appointment, AppointmentAttendee
 from app.schemas import (
     AppointmentCreate,
     AppointmentDetail,
@@ -18,6 +19,26 @@ from app.schemas import (
 )
 
 router = APIRouter(prefix="/appointments", tags=["appointments"])
+
+
+def _attendees_out(
+    db: SessionDep,
+    account: CurrentAccount,
+    appointment_id: uuid.UUID,
+    attendees: Sequence[AppointmentAttendee],
+) -> list[AttendeeOut]:
+    charge_ids = auto_charges.active_ids(db, account.id, appointment_id)
+    return [
+        AttendeeOut(
+            client_id=attendee.client_id,
+            client_name=attendee.client_name,
+            attendance=attendee.attendance,
+            charge_id=charge_ids.get(attendee.client_id),
+            created_at=attendee.created_at,
+            updated_at=attendee.updated_at,
+        )
+        for attendee in attendees
+    ]
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -46,7 +67,7 @@ def read_appointment(
     attendees = appointments.list_attendees(db, account.id, appointment_id)
     return AppointmentDetail(
         **AppointmentOut.model_validate(appointment).model_dump(),
-        attendees=[AttendeeOut.model_validate(attendee) for attendee in attendees],
+        attendees=_attendees_out(db, account, appointment_id, attendees),
     )
 
 
@@ -98,7 +119,8 @@ def add_attendee(
     )
     if not added:
         response.status_code = status.HTTP_200_OK
-    return AttendeeOut.model_validate(attendee)
+    (shown,) = _attendees_out(db, account, appointment_id, [attendee])
+    return shown
 
 
 @router.patch("/{appointment_id}/attendees/{client_id}")
@@ -112,7 +134,8 @@ def set_attendance(
     attendee = appointments.set_attendance(
         db, account.id, appointment_id, client_id, body.attendance
     )
-    return AttendeeOut.model_validate(attendee)
+    (shown,) = _attendees_out(db, account, appointment_id, [attendee])
+    return shown
 
 
 @router.delete(

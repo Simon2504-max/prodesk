@@ -6,7 +6,7 @@ locks the charge first, so that concurrent requests can never exceed its amount.
 
 import logging
 import uuid
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -27,9 +27,13 @@ def utc_now() -> datetime:
     return datetime.now(UTC)
 
 
-def local_today() -> date:
+def local_date(moment: datetime) -> date:
     """The date on the professional's calendar, which can be ahead of the UTC date."""
-    return utc_now().astimezone(LOCAL_TIMEZONE).date()
+    return moment.astimezone(LOCAL_TIMEZONE).date()
+
+
+def local_today() -> date:
+    return local_date(utc_now())
 
 
 class _ComputedColumns:
@@ -98,14 +102,28 @@ def _paid_agorot(db: Session, account_id: uuid.UUID, charge_id: uuid.UUID) -> in
     return db.scalar(computed.select(computed.paid).where(Charge.id == charge_id))
 
 
-def _set_void(db: Session, record: Charge | Payment) -> None:
-    """Repeating the call keeps the first date. The record must be locked."""
-    if record.status == "void":
-        return
+def paid_charge_ids(
+    db: Session, account_id: uuid.UUID, charge_ids: Collection[uuid.UUID]
+) -> set[uuid.UUID]:
+    """Those with an active payment. Call it with the charges locked, as above."""
+    computed = _ComputedColumns(account_id)
+    query = computed.select(Charge.id).where(Charge.id.in_(charge_ids), computed.paid > 0)
+    return set(db.scalars(query))
+
+
+def mark_void(record: Charge | Payment) -> None:
+    """The caller commits. The record must be locked and active."""
     now = utc_now()
     record.status = "void"
     record.voided_at = now
     record.updated_at = now
+
+
+def _set_void(db: Session, record: Charge | Payment) -> None:
+    """Repeating the call keeps the first date. The record must be locked."""
+    if record.status == "void":
+        return
+    mark_void(record)
     db.commit()
     logger.info("Voided %s %s", type(record).__name__, record.id)
 

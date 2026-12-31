@@ -121,6 +121,9 @@ class Appointment(AccountRecord):
             "(status = 'cancelled') = (cancelled_at IS NOT NULL)",
             name="cancelled_at_matches_status",
         ),
+        CheckConstraint(
+            "deleted_at IS NULL OR status = 'cancelled'", name="deleted_is_cancelled"
+        ),
         CheckConstraint("ends_at > starts_at", name="ends_after_start"),
         CheckConstraint(
             "ends_at - starts_at <= interval '24 hours'", name="duration_max"
@@ -138,6 +141,8 @@ class Appointment(AccountRecord):
     note: Mapped[str | None] = mapped_column(String(500))
     status: Mapped[str] = mapped_column(String(20), default="scheduled")
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Set once and for all: app.records no longer finds the appointment.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     # Read only: service_id is always set explicitly. Never joined by default, because
     # PostgreSQL refuses to lock a row together with an optional join.

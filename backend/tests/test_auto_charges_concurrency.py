@@ -95,6 +95,7 @@ RIVALS: dict[str, Callable[[Session, Ids], object]] = {
     "cancel": lambda db, ids: appointments.set_cancelled(
         db, ids.account, ids.session, cancelled=True
     ),
+    "delete": lambda db, ids: appointments.delete(db, ids.account, ids.session),
     "cheaper service": lambda db, ids: appointments.update(
         db, ids.account, ids.session, {"service_id": ids.cheaper}
     ),
@@ -138,6 +139,24 @@ def test_a_payment_and_a_booking_change_never_contradict_each_other(
         assert (found.status, found.amount_agorot) == ("active", 3_000)
     else:
         assert (found.status, found.paid_agorot) == ("void", 0)
+
+
+def test_simultaneous_deletions_delete_once(engine: Engine, ids: Ids) -> None:
+    results = []
+
+    def remove(db: Session) -> None:
+        try:
+            appointments.delete(db, ids.account, ids.session)
+            results.append("deleted")
+        except records.RecordNotFound:
+            results.append("not found")
+
+    def hold(db: Session) -> None:
+        records.get(db, Appointment, ids.account, ids.session, lock=True)
+
+    run_together(engine, hold, [remove] * 3)
+
+    assert sorted(results) == ["deleted", "not found", "not found"]
 
 
 @pytest.mark.parametrize("by_hand_first", [True, False])

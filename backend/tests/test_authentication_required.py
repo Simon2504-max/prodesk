@@ -44,6 +44,7 @@ def test_business_routes_are_covered() -> None:
         "/payments/{payment_id}/void",
         "/balances",
     }
+    assert ("DELETE", "/appointments/{appointment_id}") in OPERATIONS
 
 
 @pytest.mark.parametrize(("method", "path"), OPERATIONS)

@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.models import Appointment
@@ -181,6 +181,68 @@ def test_cancelled_appointment_cannot_be_edited(api: TestClient, create: Callabl
 
     api.post(f"{url}/uncancel")
     assert api.patch(url, json={"title": "Changed"}).status_code == 200
+
+
+@pytest.mark.parametrize("cancelled", [False, True])
+def test_a_deleted_appointment_is_never_found_again(
+    api: TestClient, create: Callable, cancelled: bool
+) -> None:
+    url = f"/appointments/{create(title='Deleted')['id']}"
+    create(title="Kept")
+    client_id = api.post("/clients", json={"name": "Dana Demo"}).json()["id"]
+    attendees, attendee = f"{url}/attendees", f"{url}/attendees/{client_id}"
+    api.post(attendees, json={"client_id": client_id})
+    if cancelled:
+        api.post(f"{url}/cancel")
+
+    response = api.delete(url)
+
+    assert (response.status_code, response.content) == (204, b"")
+    for method, path, body in (
+        ("DELETE", url, None),
+        ("GET", url, None),
+        ("PATCH", url, {"title": "Changed"}),
+        ("PATCH", url, {}),
+        ("POST", f"{url}/cancel", None),
+        ("POST", f"{url}/uncancel", None),
+        ("POST", attendees, {"client_id": client_id}),
+        ("PATCH", attendee, {"attendance": "present"}),
+        ("DELETE", attendee, None),
+    ):
+        refused = api.request(method, path, json=body)
+        assert refused.status_code == 404, (method, path)
+        assert refused.json() == {"detail": "Not found"}
+    assert titles(api) == titles(api, include_cancelled=True) == ["Kept"]
+
+
+def test_deleting_erases_nothing(
+    api: TestClient, create: Callable, db: Session, count_rows: Callable
+) -> None:
+    created = create(title="Demo", note="Demo note")
+    client_id = api.post("/clients", json={"name": "Dana Demo"}).json()["id"]
+    url = f"/appointments/{created['id']}"
+    api.post(f"{url}/attendees", json={"client_id": client_id})
+    age_all(db)
+
+    api.delete(url)
+
+    tables = ("appointments", "appointment_attendees", "charges")
+    assert [count_rows(table) for table in tables] == [1, 1, 1]
+    kept = db.scalars(select(Appointment)).one()
+    assert (kept.title, kept.note, kept.status) == ("Demo", "Demo note", "cancelled")
+    assert kept.deleted_at == kept.cancelled_at == kept.updated_at > LONG_AGO
+
+
+def test_deleting_keeps_the_first_cancellation_date(
+    api: TestClient, create: Callable, db: Session
+) -> None:
+    url = f"/appointments/{create()['id']}"
+    cancelled_at = api.post(f"{url}/cancel").json()["cancelled_at"]
+
+    api.delete(url)
+
+    kept = db.scalars(select(Appointment)).one()
+    assert kept.cancelled_at == datetime.fromisoformat(cancelled_at) < kept.deleted_at
 
 
 def test_archived_service_is_refused_but_stays_where_it_is_used(
@@ -405,7 +467,9 @@ def test_titles_and_notes_are_not_logged(
     api.patch(url, json=secrets)
     api.post(f"{url}/cancel")
     api.patch(url, json=secrets)
+    api.delete(url)
 
+    assert f"Deleted Appointment {created['id']}" in caplog.text
     assert f"Cancelled Appointment {created['id']}" in caplog.text
     assert f"Appointment {created['id']} is cancelled" in caplog.text
     for value in secrets.values():

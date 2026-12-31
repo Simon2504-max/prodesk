@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 
 
 class RecordNotFound(Exception):
-    """The record does not exist, or belongs to another account: callers cannot tell."""
+    """Missing, deleted, or in another account: callers cannot tell which."""
 
 
 class RuleConflict(Exception):
@@ -67,8 +67,13 @@ def get[T: AccountRecord](
     *,
     lock: bool = False,
 ) -> T:
-    """With lock=True, other transactions wait before changing the same record."""
+    """With lock=True, other transactions wait before changing the same record.
+
+    A record marked as deleted is never found, whatever the caller wants to do with it.
+    """
     query = select(model).where(model.id == record_id, model.account_id == account_id)
+    if hasattr(model, "deleted_at"):
+        query = query.where(model.deleted_at.is_(None))
     if lock:
         query = query.with_for_update()
     record = db.scalar(query)

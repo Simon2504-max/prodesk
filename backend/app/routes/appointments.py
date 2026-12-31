@@ -96,6 +96,13 @@ def update_appointment(
     return AppointmentOut.model_validate(appointment)
 
 
+@router.delete("/{appointment_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_appointment(
+    appointment_id: uuid.UUID, account: CurrentAccount, db: SessionDep
+) -> None:
+    appointments.delete(db, account.id, appointment_id)
+
+
 @router.post("/{appointment_id}/cancel")
 def cancel_appointment(
     appointment_id: uuid.UUID, account: CurrentAccount, db: SessionDep

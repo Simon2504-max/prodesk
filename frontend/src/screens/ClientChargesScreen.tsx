@@ -85,14 +85,17 @@ function ClientCharges({ client }: { client: Client }) {
 
 function Charges({ charges }: { charges: Charge[] }) {
   const { payments } = useStrings();
-  const upcoming = charges.filter((charge) => charge.upcoming);
   return (
     <>
       <ChargeSection
         heading={payments.dueNow}
         charges={charges.filter((charge) => !charge.upcoming)}
       />
-      {upcoming.length > 0 && <ChargeSection heading={payments.upcoming} charges={upcoming} quiet />}
+      <ChargeSection
+        heading={payments.upcoming}
+        charges={charges.filter((charge) => charge.upcoming)}
+        quiet
+      />
     </>
   );
 }

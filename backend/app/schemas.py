@@ -332,6 +332,8 @@ class ChargeOut(BaseModel):
     remaining_agorot: int
     payment_status: PaymentStatus
     overdue: bool
+    # The due date is after today, whatever is paid.
+    upcoming: bool
     due_date: date | None
     period_start: date | None
     period_end: date | None
@@ -380,5 +382,9 @@ class BalanceOut(BaseModel):
     total_due_agorot: int
     total_paid_agorot: int
     remaining_agorot: int
+    # A part of what is due now.
     overdue_agorot: int
+    # Together, these two are what remains. Without a due date, a charge is due now.
+    due_now_agorot: int
+    upcoming_agorot: int
     active_charge_count: int

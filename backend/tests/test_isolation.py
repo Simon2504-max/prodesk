@@ -425,6 +425,20 @@ def test_payments_of_another_account_cannot_be_reached(
     assert after == before
 
 
+def test_upcoming_amounts_never_mix_accounts(
+    client: TestClient, login: Callable, two_accounts: tuple[dict, dict]
+) -> None:
+    as_a, as_b = login("a@example.com"), login("b@example.com")
+    add_charge(client, as_a, due_date="2999-01-01")
+    add_charge(client, as_b, due_date="2020-01-01")
+
+    for headers, due_now, upcoming in ((as_a, 0, 15_000), (as_b, 15_000, 0)):
+        (row,) = client.get("/balances", headers=headers).json()
+        assert (row["due_now_agorot"], row["upcoming_agorot"]) == (due_now, upcoming)
+        (charge,) = client.get("/charges", headers=headers).json()
+        assert charge["upcoming"] is (upcoming > 0)
+
+
 def test_balances_never_mix_accounts(
     client: TestClient, login: Callable, two_accounts: tuple[dict, dict]
 ) -> None:
@@ -452,6 +466,8 @@ def test_balances_never_mix_accounts(
                 "total_paid_agorot": paid,
                 "remaining_agorot": 15_000 - paid,
                 "overdue_agorot": 15_000 - paid,
+                "due_now_agorot": 15_000 - paid,
+                "upcoming_agorot": 0,
                 "active_charge_count": 1,
             }
         ]

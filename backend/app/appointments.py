@@ -7,12 +7,13 @@ same transaction: see app.auto_charges.
 
 import logging
 import uuid
-from collections.abc import Sequence
+from collections import defaultdict
+from collections.abc import Collection, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy import Row, func, select
+from sqlalchemy.orm import Session, joinedload
 
 from app import auto_charges, records
 from app.models import Appointment, AppointmentAttendee, Client, Service
@@ -83,10 +84,14 @@ def list_overlapping(
 ) -> Sequence[Appointment]:
     """An appointment that only touches the period, at either end, is not included."""
     _check_period(start, end, longest=MAX_LIST_PERIOD, end_field="to")
-    query = select(Appointment).where(
-        Appointment.account_id == account_id,
-        Appointment.starts_at < end,
-        Appointment.ends_at > start,
+    query = (
+        select(Appointment)
+        .options(joinedload(Appointment.service))
+        .where(
+            Appointment.account_id == account_id,
+            Appointment.starts_at < end,
+            Appointment.ends_at > start,
+        )
     )
     if not include_cancelled:
         query = query.where(Appointment.status != "cancelled")
@@ -156,6 +161,31 @@ def list_attendees(
         .order_by(func.lower(Client.name), Client.id)
     )
     return db.scalars(query).all()
+
+
+def attendees_by_appointment(
+    db: Session, account_id: uuid.UUID, appointment_ids: Collection[uuid.UUID]
+) -> dict[uuid.UUID, list[Row]]:
+    """Who is in each appointment, by name, in one query for all of them."""
+    query = (
+        select(
+            AppointmentAttendee.appointment_id,
+            AppointmentAttendee.client_id,
+            AppointmentAttendee.attendance,
+            Client.name.label("client_name"),
+        )
+        .join(Client, Client.id == AppointmentAttendee.client_id)
+        .where(
+            AppointmentAttendee.account_id == account_id,
+            Client.account_id == account_id,
+            AppointmentAttendee.appointment_id.in_(appointment_ids),
+        )
+        .order_by(func.lower(Client.name), Client.id)
+    )
+    found = defaultdict(list)
+    for row in db.execute(query):
+        found[row.appointment_id].append(row)
+    return found
 
 
 def _find_attendee(

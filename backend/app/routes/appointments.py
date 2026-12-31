@@ -10,11 +10,13 @@ from app.models import Appointment, AppointmentAttendee
 from app.schemas import (
     AppointmentCreate,
     AppointmentDetail,
+    AppointmentListItem,
     AppointmentListParams,
     AppointmentOut,
     AppointmentUpdate,
     AttendeeAdd,
     AttendeeOut,
+    AttendeeSummary,
     AttendeeUpdate,
 )
 
@@ -54,9 +56,21 @@ def list_appointments(
     params: Annotated[AppointmentListParams, Query()],
     account: CurrentAccount,
     db: SessionDep,
-) -> list[AppointmentOut]:
+) -> list[AppointmentListItem]:
     found = appointments.list_overlapping(db, account.id, **params.model_dump())
-    return [AppointmentOut.model_validate(appointment) for appointment in found]
+    attendees = appointments.attendees_by_appointment(
+        db, account.id, [appointment.id for appointment in found]
+    )
+    return [
+        AppointmentListItem(
+            **AppointmentOut.model_validate(appointment).model_dump(),
+            attendees=[
+                AttendeeSummary.model_validate(attendee)
+                for attendee in attendees.get(appointment.id, [])
+            ],
+        )
+        for appointment in found
+    ]
 
 
 @router.get("/{appointment_id}")

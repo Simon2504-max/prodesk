@@ -237,7 +237,11 @@ class AppointmentOut(BaseModel):
 
     id: uuid.UUID
     service_id: uuid.UUID | None
+    # Null for an old appointment without a service.
+    service_name: str | None
     title: str | None
+    # The title, or else the name of the service.
+    display_title: str | None
     starts_at: datetime
     ends_at: datetime
     note: str | None
@@ -266,6 +270,18 @@ class AttendeeOut(BaseModel):
     charge_id: uuid.UUID | None
     created_at: datetime
     updated_at: datetime
+
+
+class AttendeeSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    client_id: uuid.UUID
+    client_name: str
+    attendance: Attendance
+
+
+class AppointmentListItem(AppointmentOut):
+    attendees: list[AttendeeSummary]
 
 
 class AppointmentDetail(AppointmentOut):

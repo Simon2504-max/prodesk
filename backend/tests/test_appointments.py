@@ -55,6 +55,8 @@ def test_create_and_read(api: TestClient, create: Callable, service: dict) -> No
 
     assert created == DEMO | values | {
         "id": created["id"],
+        "service_name": "Demo lesson",
+        "display_title": "אימון",
         "status": "scheduled",
         "cancelled_at": None,
         "created_at": created["created_at"],
@@ -102,8 +104,10 @@ def test_update_changes_only_the_fields_sent(
     updated = response.json()
     assert updated == created | {
         "title": "Changed",
+        "display_title": "Changed",
         "note": None,
         "service_id": None,
+        "service_name": None,
         "updated_at": updated["updated_at"],
     }
     assert is_recent(updated["updated_at"])

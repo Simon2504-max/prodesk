@@ -53,10 +53,9 @@ export function LoginScreen() {
       <FormField
         label={strings.fields.password}
         error={checked && problems.password && strings.validation[problems.password]}
-        type="password"
+        kind="password"
         name="password"
         autoComplete="current-password"
-        dir="ltr"
         required
         value={password}
         onChange={(event) => setPassword(event.target.value)}

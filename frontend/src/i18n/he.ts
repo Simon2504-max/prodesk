@@ -57,6 +57,8 @@ export const he = {
   },
   auth: {
     welcome: "שמחים לראות אותך!",
+    showPassword: "הצגת הסיסמה",
+    hidePassword: "הסתרת הסיסמה",
   },
   login: {
     title: "כניסה",

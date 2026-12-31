@@ -4,6 +4,7 @@ import {
   type TextareaHTMLAttributes,
   useId,
 } from "react";
+import { PasswordInput, type PasswordInputProps } from "./PasswordInput";
 
 interface Texts {
   label: string;
@@ -14,6 +15,7 @@ interface Texts {
 type Props = Texts &
   (
     | ({ kind?: "input" } & InputHTMLAttributes<HTMLInputElement>)
+    | ({ kind: "password" } & PasswordInputProps)
     | ({ kind: "multiline" } & TextareaHTMLAttributes<HTMLTextAreaElement>)
     | ({ kind: "select" } & SelectHTMLAttributes<HTMLSelectElement>)
   );
@@ -35,6 +37,8 @@ export function FormField({ label, hint, error, kind, ...control }: Props) {
         <textarea {...(control as TextareaHTMLAttributes<HTMLTextAreaElement>)} {...linked} />
       ) : kind === "select" ? (
         <select {...(control as SelectHTMLAttributes<HTMLSelectElement>)} {...linked} />
+      ) : kind === "password" ? (
+        <PasswordInput {...(control as PasswordInputProps)} {...linked} />
       ) : (
         <input {...(control as InputHTMLAttributes<HTMLInputElement>)} {...linked} />
       )}

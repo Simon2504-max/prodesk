@@ -286,6 +286,8 @@ class AppointmentListItem(AppointmentOut):
 
 class AppointmentDetail(AppointmentOut):
     attendees: list[AttendeeOut]
+    # Already paid on the active charges of this appointment, attendees or not.
+    paid_agorot: int
 
 
 PaymentStatus = Literal["unpaid", "partial", "paid"]
@@ -334,6 +336,8 @@ class ChargeOut(BaseModel):
     overdue: bool
     # The due date is after today, whatever is paid.
     upcoming: bool
+    # The appointment is gone, but not this charge: it is to be reviewed.
+    appointment_deleted: bool
     due_date: date | None
     period_start: date | None
     period_end: date | None

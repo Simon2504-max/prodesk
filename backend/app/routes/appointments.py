@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, Response, status
 
-from app import appointments, auto_charges, records
+from app import appointments, auto_charges, charges, records
 from app.deps import CurrentAccount, SessionDep
 from app.models import Appointment, AppointmentAttendee
 from app.schemas import (
@@ -82,6 +82,7 @@ def read_appointment(
     return AppointmentDetail(
         **AppointmentOut.model_validate(appointment).model_dump(),
         attendees=_attendees_out(db, account, appointment_id, attendees),
+        paid_agorot=charges.paid_for_appointment(db, account.id, appointment_id),
     )
 
 

@@ -79,6 +79,7 @@ def test_create_and_read(api: TestClient, create: Callable, client_id: str) -> N
         "payment_status": "unpaid",
         "overdue": False,
         "upcoming": False,
+        "appointment_deleted": False,
         "due_date": None,
         "period_start": None,
         "period_end": None,

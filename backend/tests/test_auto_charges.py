@@ -173,6 +173,7 @@ def test_removing_voids_the_charge_and_adding_again_creates_one(
     assert len(studio.charges(dana, void=True)) == 2
 
 
+CHANGED_BY = {"delete": {"appointment_deleted": True}}
 OPERATIONS = {
     "absent": lambda studio, session, client: studio.mark(session, client, "absent"),
     "remove": lambda studio, session, client: studio.remove(session, client),
@@ -198,7 +199,8 @@ def test_a_charge_with_a_payment_never_changes(
 
     OPERATIONS[operation](studio, session, dana)
 
-    assert studio.charges(dana, void=True) == [before]
+    after = before | CHANGED_BY.get(operation, {})
+    assert studio.charges(dana, void=True) == [after]
 
 
 def test_a_void_payment_does_not_protect_the_charge(
@@ -268,14 +270,55 @@ def test_deleting_voids_only_the_unpaid_automatic_charges(
     studio.delete(session)
 
     left = {charge["id"]: charge for charge in studio.charges()}
-    assert left.pop(kept["id"]) == kept
-    assert left.pop(manual["id"]) == manual
-    assert [charge["appointment_id"] for charge in left.values()] == [other]
+    assert left.pop(kept["id"]) == kept | {"appointment_deleted": True}
+    assert left.pop(manual["id"]) == manual | {"appointment_deleted": True}
+    (unrelated,) = left.values()
+    assert unrelated["appointment_id"] == other
+    assert unrelated["appointment_deleted"] is False
     rows = studio.call("GET", "/balances")
     assert {row["client_id"]: row["remaining_agorot"] for row in rows} == {
         paid: 10_000,
         dana: 21_000,
     }
+
+
+def test_a_session_tells_what_was_paid_for_it(
+    studio: Studio, session: str, dana: str
+) -> None:
+    def paid() -> int:
+        return studio.call("GET", f"/appointments/{session}")["paid_agorot"]
+
+    assert paid() == 0
+    payment = studio.pay(studio.charge(dana))
+    noa = studio.client("Noa Demo")
+    body = {"client_id": noa, "appointment_id": session, "description": "Manual"}
+    studio.pay(studio.call("POST", "/charges", body | {"amount_agorot": 5_000}))
+    # Another session does not count.
+    other = studio.session(studio.service(20_000, "Demo workshop"))
+    studio.add(other, noa)
+    (elsewhere,) = [c for c in studio.charges(noa) if c["appointment_id"] == other]
+    studio.pay(elsewhere)
+    assert paid() == 10_000
+
+    # The charge of a client who was removed is still there.
+    studio.remove(session, dana)
+    assert paid() == 10_000
+    studio.call("POST", f"/payments/{payment['id']}/void")
+    assert paid() == 5_000
+
+
+def test_one_charge_tells_that_its_session_was_deleted(
+    studio: Studio, session: str, dana: str
+) -> None:
+    charge = studio.pay(studio.charge(dana))["charge_id"]
+    url = f"/charges/{charge}"
+    assert studio.call("GET", url)["appointment_deleted"] is False
+    studio.cancel(session)
+    assert studio.call("GET", url)["appointment_deleted"] is False
+
+    studio.delete(session)
+
+    assert studio.call("GET", url)["appointment_deleted"] is True
 
 
 def test_deleting_the_only_session_leaves_nothing_to_pay(
@@ -627,7 +670,8 @@ def test_reading_a_session_takes_the_same_queries_for_any_number_of_attendees(
         studio.add(session, studio.client(f"Demo {number}"))
 
     assert count() == one
-    assert sum("FROM charges" in query for query in queries) == 1
+    # The ids for the whole list, then what was paid.
+    assert sum("FROM charges" in query for query in queries) == 2
     event.remove(connection, "before_cursor_execute", record)
 
 

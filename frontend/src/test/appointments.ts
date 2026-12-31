@@ -25,15 +25,18 @@ export function attendee(
 
 /** Sunday 3 January 2027, from 10:00 to 11:00 in Israel. */
 export function session(changes: Partial<AppointmentDetail> = {}): AppointmentDetail {
-  return {
+  const shown = {
     id: "a1",
     title: "Demo session",
     service_id: null,
+    service_name: null,
     starts_at: "2027-01-03T08:00:00Z",
     ends_at: "2027-01-03T09:00:00Z",
     note: null,
     status: "scheduled",
     attendees: [],
     ...changes,
-  };
+  } satisfies Partial<AppointmentDetail>;
+  // Like the API.
+  return { display_title: shown.title ?? shown.service_name, ...shown };
 }

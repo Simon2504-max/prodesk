@@ -102,7 +102,7 @@ function Session({ loaded, service }: SessionProps) {
       )}
       <section className="panel">
         <h1>
-          <SessionTitle title={session.title} />
+          <SessionTitle {...session} />
         </h1>
         <div role="status">{cancelled && <CancelledChip />}</div>
         <dl className="details">

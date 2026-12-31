@@ -23,6 +23,9 @@ export interface NewAppointment extends Omit<AppointmentValues, "title"> {
 export interface Appointment extends AppointmentValues {
   id: string;
   status: "scheduled" | "cancelled";
+  service_name: string | null;
+  /** The title, or else the name of the service. Null only for an old session with neither. */
+  display_title: string | null;
 }
 
 export type Attendance = "expected" | "present" | "absent";
@@ -33,6 +36,11 @@ export interface Attendee {
   attendance: Attendance;
   /** The active charge the API created for this client in this session. */
   charge_id: string | null;
+}
+
+/** In the agenda, without the charges. */
+export interface AgendaAppointment extends Appointment {
+  attendees: Omit<Attendee, "charge_id">[];
 }
 
 export interface AppointmentDetail extends Appointment {
@@ -48,7 +56,7 @@ const attendee = (id: string, clientId: string) =>
 export function listAppointments({ from, to }: { from: string; to: string }) {
   const period = new URLSearchParams({ from, to, include_cancelled: "true" });
   return allPages(PAGE_SIZE, (offset) =>
-    getPrivate<Appointment[]>(`/appointments?${period}&limit=${PAGE_SIZE}&offset=${offset}`),
+    getPrivate<AgendaAppointment[]>(`/appointments?${period}&limit=${PAGE_SIZE}&offset=${offset}`),
   );
 }
 

@@ -1,5 +1,6 @@
+import { Fragment } from "react";
 import { Link, useSearchParams } from "react-router";
-import { type Appointment, listAppointments } from "../api/appointments";
+import { type AgendaAppointment, listAppointments } from "../api/appointments";
 import { AddIcon } from "../components/icons";
 import { Loader } from "../components/Loader";
 import { SessionTime, SessionTitle } from "../components/SessionTexts";
@@ -54,7 +55,7 @@ export function AgendaScreen() {
   );
 }
 
-function Week({ sunday, sessions }: { sunday: string; sessions: Appointment[] }) {
+function Week({ sunday, sessions }: { sunday: string; sessions: AgendaAppointment[] }) {
   const { agenda } = useStrings();
   const now = today();
   const days = [0, 1, 2, 3, 4, 5, 6].map((index) => {
@@ -90,7 +91,7 @@ function Week({ sunday, sessions }: { sunday: string; sessions: Appointment[] })
   );
 }
 
-function SessionCard({ session }: { session: Appointment }) {
+function SessionCard({ session }: { session: AgendaAppointment }) {
   const cancelled = session.status === "cancelled";
   return (
     <Link to={`/agenda/${session.id}`} className={cancelled ? "session cancelled" : "session"}>
@@ -98,9 +99,36 @@ function SessionCard({ session }: { session: Appointment }) {
         <SessionTime {...session} />
       </p>
       <p className="session-title">
-        <SessionTitle title={session.title} />
+        <SessionTitle {...session} />
       </p>
+      <Names attendees={session.attendees} />
       {cancelled && <CancelledChip />}
     </Link>
+  );
+}
+
+/** How many names a card shows before it only counts the others. */
+const NAMES_SHOWN = 3;
+
+function Names({ attendees }: Pick<AgendaAppointment, "attendees">) {
+  if (attendees.length === 0) return null;
+  const others = attendees.length - NAMES_SHOWN;
+  const more = `+${others}`;
+  return (
+    <p>
+      {attendees.slice(0, NAMES_SHOWN).map(({ client_id, client_name }, index) => (
+        <Fragment key={client_id}>
+          {index > 0 && ", "}
+          {/* Typed by the user in any language: isolate its direction. */}
+          <bdi>{client_name}</bdi>
+        </Fragment>
+      ))}
+      {others > 0 && (
+        <>
+          {" "}
+          <bdi dir="ltr">{more}</bdi>
+        </>
+      )}
+    </p>
   );
 }

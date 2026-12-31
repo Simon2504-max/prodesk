@@ -48,6 +48,25 @@ it("shows the session, its service and its attendees", async () => {
   );
 });
 
+it("is called like its service when it has no title, also once cancelled", async () => {
+  const untitled = session({ title: null, service_id: "s1", service_name: LESSON.name });
+  const cancelled = { ...untitled, status: "cancelled" };
+  const answers = [json(200, untitled), json(200, cancelled)];
+  const [service, people, done] = [json(200, LESSON), json(200, []), json(200, cancelled)];
+  const { user } = openLoggedIn("/agenda/a1", {
+    "GET /appointments/a1": () => answers.shift() as Response,
+    "GET /services/s1": () => service,
+    "GET /clients": () => people,
+    "POST /appointments/a1/cancel": () => done,
+  });
+
+  expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent(LESSON.name);
+  await user.click(screen.getByRole("button", { name: he.agenda.cancel }));
+
+  expect(await screen.findByRole("button", { name: he.agenda.uncancel })).toBeVisible();
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(LESSON.name);
+});
+
 it("reports a session that does not exist", async () => {
   open({}, { "GET /appointments/a1": () => json(422, { detail: RAW }) });
 

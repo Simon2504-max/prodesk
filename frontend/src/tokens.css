@@ -17,62 +17,71 @@
 :root {
   --font: "Shekel Sign", system-ui, "Segoe UI", Arial, sans-serif;
 
-  --color-page: #fbf7f2;
+  --color-page: #fbf4ea;
   --color-surface: #ffffff;
-  --color-text: #1f2937;
-  --color-text-muted: #4b5563;
-  --color-border: #6b7280;
-  --color-divider: #e7e0d6;
-  --color-focus: #1f2937;
-  --color-primary: #4338ca;
-  --color-primary-hover: #3730a3;
+  --color-text: #2b2118;
+  --color-text-muted: #6a5a4c;
+  --color-border: #8a7867;
+  --color-divider: #eadfd0;
+  --color-focus: #2b2118;
+  --color-primary: #a8461f;
+  --color-primary-hover: #8a3818;
   --color-on-primary: #ffffff;
-  --color-danger: #b42318;
-  --color-success: #146c43;
+  --color-danger: #b3261e;
+  --color-success: var(--color-upcoming);
 
-  --color-tile-clients: #0f766e;
-  --color-tile-agenda: #6d28d9;
-  --color-tile-payments: #b83210;
+  /* What a client owes: due now, late, not due yet. */
+  --color-due-now: #8a5300;
+  --color-late: var(--color-danger);
+  --color-upcoming: #2f6b57;
+
+  /* One tint per section, and its soft background. */
+  --color-tile-clients: #7a3e5a;
+  --color-tile-agenda: var(--color-primary);
+  --color-tile-payments: #7a5200;
   --color-on-tile: #ffffff;
+  --color-soft-clients: #f2e1e8;
+  --color-soft-agenda: #f3e3d3;
+  --color-soft-payments: #f1e6c4;
 
   /* The gradient behind the login and register card. */
-  --color-auth-start: #4338ca;
-  --color-auth-middle: #6d28d9;
-  --color-auth-end: #a21caf;
+  --color-auth-start: var(--color-primary-hover);
+  --color-auth-middle: var(--color-primary);
+  --color-auth-end: var(--color-tile-clients);
   --color-on-auth: #ffffff;
 
-  --color-chip-paid: #dcfce7;
-  --color-on-chip-paid: #14532d;
-  --color-chip-partial: #fef3c7;
-  --color-on-chip-partial: #78350f;
-  --color-chip-unpaid: #e2e8f0;
-  --color-on-chip-unpaid: #334155;
-  --color-chip-late: #fee2e2;
-  --color-on-chip-late: #7f1d1d;
-  --color-chip-void: #e5e7eb;
-  --color-on-chip-void: #374151;
-  --color-chip-archived: #e5e7eb;
-  --color-on-chip-archived: #374151;
+  --color-chip-paid: #dcebe3;
+  --color-on-chip-paid: #1f4f3f;
+  --color-chip-partial: #f8e7c3;
+  --color-on-chip-partial: #6b4000;
+  --color-chip-unpaid: #efe6db;
+  --color-on-chip-unpaid: #54463a;
+  --color-chip-late: #f9dedb;
+  --color-on-chip-late: #7f1d17;
+  --color-chip-void: #ebe5de;
+  --color-on-chip-void: #54463a;
+  --color-chip-archived: #ebe5de;
+  --color-on-chip-archived: #54463a;
 
-  --color-chip-expected: #e2e8f0;
-  --color-on-chip-expected: #334155;
-  --color-chip-present: #dcfce7;
-  --color-on-chip-present: #14532d;
-  --color-chip-absent: #fee2e2;
-  --color-on-chip-absent: #7f1d1d;
+  --color-chip-expected: #efe6db;
+  --color-on-chip-expected: #54463a;
+  --color-chip-present: #dcebe3;
+  --color-on-chip-present: #1f4f3f;
+  --color-chip-absent: #f9dedb;
+  --color-on-chip-absent: #7f1d17;
 
   /* The cards of the week: the title takes the color of the agenda tile. */
-  --color-session: #f5f3ff;
+  --color-session: var(--color-surface);
 
   /* A charge or a payment that no longer counts. */
-  --color-voided: #f3f4f6;
+  --color-voided: #f6efe6;
 
   --radius-control: 0.75rem;
   --radius-card: 1.25rem;
   --radius-pill: 999px;
 
-  --shadow-card: 0 1px 3px rgb(31 41 55 / 14%);
-  --shadow-raised: 0 8px 20px rgb(31 41 55 / 20%);
+  --shadow-card: 0 1px 3px rgb(43 33 24 / 14%);
+  --shadow-raised: 0 8px 20px rgb(43 33 24 / 20%);
 
   --space-1: 0.25rem;
   --space-2: 0.5rem;

@@ -3,14 +3,21 @@ import { expect, it } from "vitest";
 
 const tokens = new Map(
   Array.from(
-    readFileSync("src/tokens.css", "utf8").matchAll(/--([\w-]+):\s*(#[0-9a-f]{6});/g),
+    readFileSync("src/tokens.css", "utf8").matchAll(/--([\w-]+):\s*(#[0-9a-f]{6}|var\(--[\w-]+\));/g),
     ([, name = "", value = ""]) => [name, value] as const,
   ),
 );
 
+/** The value of a token. One that points to another has the color of that other. */
+function color(token: string): string {
+  const value = tokens.get(token);
+  if (!value) throw new Error(`No color token --${token}`);
+  const target = /^var\(--([\w-]+)\)$/.exec(value)?.[1];
+  return target ? color(target) : value;
+}
+
 function luminance(token: string): number {
-  const hex = tokens.get(token);
-  if (!hex) throw new Error(`No color token --${token}`);
+  const hex = color(token);
   const [red = 0, green = 0, blue = 0] = [1, 3, 5]
     .map((start) => parseInt(hex.slice(start, start + 2), 16) / 255)
     .map((part) => (part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4));
@@ -55,8 +62,20 @@ it.each([
   ["color-tile-agenda", "color-session"],
   ["color-tile-payments", "color-surface"],
   ["color-text-muted", "color-voided"],
+  ["color-tile-clients", "color-surface"],
+  ["color-tile-agenda", "color-surface"],
+  ["color-tile-clients", "color-soft-clients"],
+  ["color-tile-agenda", "color-soft-agenda"],
+  ["color-tile-payments", "color-soft-payments"],
+  ["color-due-now", "color-surface"],
+  ["color-late", "color-surface"],
+  ["color-upcoming", "color-surface"],
 ])("%s is readable on %s", (text, background) => {
   expect(contrast(text, background)).toBeGreaterThanOrEqual(4.5);
+});
+
+it.each(["color-page", "color-surface"])("the focus ring is visible on %s", (background) => {
+  expect(contrast("color-focus", background)).toBeGreaterThanOrEqual(3);
 });
 
 it("keeps every color in the tokens file", () => {

@@ -272,7 +272,6 @@ form .primary {
 
 .tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
   gap: var(--space-4);
   margin: 0;
   padding: 0;
@@ -285,11 +284,13 @@ form .primary {
   align-items: flex-start;
   gap: var(--space-2);
   block-size: 100%;
-  min-block-size: 12rem;
+  /* Room for the information line, so nothing moves when it arrives. */
+  min-block-size: 13rem;
   padding: var(--space-5);
   border-radius: var(--radius-card);
   text-decoration: none;
-  color: var(--color-on-tile);
+  color: var(--color-text-muted);
+  background: var(--color-surface);
   box-shadow: var(--shadow-card);
 }
 
@@ -297,9 +298,12 @@ form .primary {
   margin: 0;
 }
 
+/* A soft square with the icon inside. */
 .tile .icon {
   inline-size: 3.5rem;
   block-size: 3.5rem;
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
 }
 
 .tile-title {
@@ -308,16 +312,31 @@ form .primary {
   line-height: 1.25;
 }
 
-.tile-clients {
-  background: var(--color-tile-clients);
+.tile-clients .icon,
+.tile-clients .tile-title {
+  color: var(--color-tile-clients);
 }
 
-.tile-agenda {
-  background: var(--color-tile-agenda);
+.tile-clients .icon {
+  background: var(--color-soft-clients);
 }
 
-.tile-payments {
-  background: var(--color-tile-payments);
+.tile-agenda .icon,
+.tile-agenda .tile-title {
+  color: var(--color-tile-agenda);
+}
+
+.tile-agenda .icon {
+  background: var(--color-soft-agenda);
+}
+
+.tile-payments .icon,
+.tile-payments .tile-title {
+  color: var(--color-tile-payments);
+}
+
+.tile-payments .icon {
+  background: var(--color-soft-payments);
 }
 
 .tile:hover {
@@ -400,6 +419,16 @@ form .primary {
   font-size: 1.125rem;
   font-weight: 700;
   color: var(--color-primary);
+}
+
+/* The padding gives back the width of the bar, so the text stays where it was. */
+.card-clients {
+  padding-inline-start: calc(var(--space-4) - 4px);
+  border-inline-start: 4px solid var(--color-tile-clients);
+}
+
+.card-clients .card-title {
+  color: var(--color-tile-clients);
 }
 
 .empty {
@@ -750,6 +779,18 @@ h2 {
   line-height: 1.25;
 }
 
+.total-due-now dd {
+  color: var(--color-due-now);
+}
+
+.total-late dd {
+  color: var(--color-late);
+}
+
+.total-upcoming dd {
+  color: var(--color-upcoming);
+}
+
 .zero {
   font-weight: 400;
   color: var(--color-text-muted);
@@ -813,11 +854,12 @@ h2 {
   font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--color-primary);
 }
 
 .balance .late .money {
   font-weight: 700;
-  color: var(--color-danger);
+  color: var(--color-late);
 }
 
 .balance-head,
@@ -830,6 +872,7 @@ h2 {
 
 .balance-head .balance-name {
   display: none;
+  color: inherit;
 }
 
 @media (min-width: 40rem) {

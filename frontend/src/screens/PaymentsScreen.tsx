@@ -77,9 +77,21 @@ function Balances({ balances, search, onSearch }: BalancesProps) {
     <>
       {/* About every client, whatever is searched. */}
       <dl className="totals">
-        <Total label={payments.dueNow} amounts={balances.map((one) => one.due_now_agorot)} />
-        <Total label={payments.totalOverdue} amounts={balances.map((one) => one.overdue_agorot)} />
-        <Total label={payments.expected} amounts={balances.map((one) => one.upcoming_agorot)} />
+        <Total
+          label={payments.dueNow}
+          color="due-now"
+          amounts={balances.map((one) => one.due_now_agorot)}
+        />
+        <Total
+          label={payments.totalOverdue}
+          color="late"
+          amounts={balances.map((one) => one.overdue_agorot)}
+        />
+        <Total
+          label={payments.expected}
+          color="upcoming"
+          amounts={balances.map((one) => one.upcoming_agorot)}
+        />
       </dl>
       <FormField
         label={payments.search}
@@ -121,9 +133,15 @@ function byUrgency(one: Balance, other: Balance): number {
   );
 }
 
-function Total({ label, amounts }: { label: string; amounts: number[] }) {
+interface TotalProps {
+  label: string;
+  color: "due-now" | "late" | "upcoming";
+  amounts: number[];
+}
+
+function Total({ label, color, amounts }: TotalProps) {
   return (
-    <div>
+    <div className={`total-${color}`}>
       <dt>{label}</dt>
       <dd>
         <Amount agorot={sumAgorot(amounts)} />

@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import {
   addDays,
+  dayPeriod,
   formatDay,
   formatWeekday,
   isDate,
@@ -117,4 +118,16 @@ it("knows which day it is in Israel", () => {
 it("writes a day in Hebrew, without moving it", () => {
   expect(formatDay("2027-01-03")).toBe("03.01.2027");
   expect(formatWeekday("2027-01-03")).toBe("יום ראשון");
+});
+
+it.each([
+  ["an ordinary day", "2027-01-03", 24],
+  ["the day summer time starts", "2027-03-26", 23],
+  ["the day winter time starts", "2027-10-31", 25],
+])("covers %s from midnight to midnight", (_, date, length) => {
+  const day = dayPeriod(date);
+
+  expect(hours(day)).toBe(length);
+  expect(toLocal(day.from)).toEqual({ date, time: "00:00" });
+  expect(toLocal(day.to)).toEqual({ date: addDays(date, 1), time: "00:00" });
 });

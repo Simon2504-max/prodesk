@@ -125,12 +125,22 @@ export function weekStart(date: string): string {
   return addDays(date, -new Date(`${date}T00:00:00Z`).getUTCDay());
 }
 
-/** From midnight to midnight in Israel: 167, 168 or 169 hours. */
-export function weekPeriod(sunday: string): { from: string; to: string } {
-  const from = toUtc(sunday, "00:00");
-  const to = toUtc(addDays(sunday, 7), "00:00");
-  if (!from || !to) throw new RangeError("Expected a week that starts and ends at midnight");
+/** From midnight to midnight in Israel. */
+function period(date: string, days: number): { from: string; to: string } {
+  const from = toUtc(date, "00:00");
+  const to = toUtc(addDays(date, days), "00:00");
+  if (!from || !to) throw new RangeError("Expected days that start and end at midnight");
   return { from, to };
+}
+
+/** 23, 24 or 25 hours. */
+export function dayPeriod(date: string) {
+  return period(date, 1);
+}
+
+/** 167, 168 or 169 hours. */
+export function weekPeriod(sunday: string) {
+  return period(sunday, 7);
 }
 
 export function formatWeekday(date: string): string {

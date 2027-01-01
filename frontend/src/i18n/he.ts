@@ -237,5 +237,7 @@ export const he = {
     clients: "כל הלקוחות במקום אחד",
     agenda: "הפגישות לפי יום ושעה",
     payments: "מי שילם ומי עוד לא",
+    activeClients: "לקוחות פעילים",
+    sessionsToday: "פגישות היום",
   },
 };

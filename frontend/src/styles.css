@@ -272,7 +272,6 @@ form .primary {
 
 .tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
   gap: var(--space-4);
   margin: 0;
   padding: 0;
@@ -285,11 +284,13 @@ form .primary {
   align-items: flex-start;
   gap: var(--space-2);
   block-size: 100%;
-  min-block-size: 12rem;
+  /* Room for the information line, so nothing moves when it arrives. */
+  min-block-size: 13rem;
   padding: var(--space-5);
   border-radius: var(--radius-card);
   text-decoration: none;
-  color: var(--color-on-tile);
+  color: var(--color-text-muted);
+  background: var(--color-surface);
   box-shadow: var(--shadow-card);
 }
 
@@ -297,9 +298,12 @@ form .primary {
   margin: 0;
 }
 
+/* A soft square with the icon inside. */
 .tile .icon {
   inline-size: 3.5rem;
   block-size: 3.5rem;
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
 }
 
 .tile-title {
@@ -308,16 +312,31 @@ form .primary {
   line-height: 1.25;
 }
 
-.tile-clients {
-  background: var(--color-tile-clients);
+.tile-clients .icon,
+.tile-clients .tile-title {
+  color: var(--color-tile-clients);
 }
 
-.tile-agenda {
-  background: var(--color-tile-agenda);
+.tile-clients .icon {
+  background: var(--color-soft-clients);
 }
 
-.tile-payments {
-  background: var(--color-tile-payments);
+.tile-agenda .icon,
+.tile-agenda .tile-title {
+  color: var(--color-tile-agenda);
+}
+
+.tile-agenda .icon {
+  background: var(--color-soft-agenda);
+}
+
+.tile-payments .icon,
+.tile-payments .tile-title {
+  color: var(--color-tile-payments);
+}
+
+.tile-payments .icon {
+  background: var(--color-soft-payments);
 }
 
 .tile:hover {

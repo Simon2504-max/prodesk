@@ -57,7 +57,7 @@ export function RecordList<Item extends RecordBase>({ section, list, details }: 
         empty={<p className="empty">{strings[section].empty}</p>}
       >
         {(item) => (
-          <Link to={`/${section}/${item.id}`} className="card">
+          <Link to={`/${section}/${item.id}`} className={`card card-${section}`}>
             {/* Typed by the user in any language: isolate its direction. */}
             <p className="card-title">
               <bdi>{item.name}</bdi>

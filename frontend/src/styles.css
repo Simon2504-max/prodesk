@@ -402,6 +402,16 @@ form .primary {
   color: var(--color-primary);
 }
 
+/* The padding gives back the width of the bar, so the text stays where it was. */
+.card-clients {
+  padding-inline-start: calc(var(--space-4) - 4px);
+  border-inline-start: 4px solid var(--color-tile-clients);
+}
+
+.card-clients .card-title {
+  color: var(--color-tile-clients);
+}
+
 .empty {
   padding: var(--space-6);
   border-radius: var(--radius-card);
@@ -750,6 +760,18 @@ h2 {
   line-height: 1.25;
 }
 
+.total-due-now dd {
+  color: var(--color-due-now);
+}
+
+.total-late dd {
+  color: var(--color-late);
+}
+
+.total-upcoming dd {
+  color: var(--color-upcoming);
+}
+
 .zero {
   font-weight: 400;
   color: var(--color-text-muted);
@@ -813,11 +835,12 @@ h2 {
   font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--color-primary);
 }
 
 .balance .late .money {
   font-weight: 700;
-  color: var(--color-danger);
+  color: var(--color-late);
 }
 
 .balance-head,
@@ -830,6 +853,7 @@ h2 {
 
 .balance-head .balance-name {
   display: none;
+  color: inherit;
 }
 
 @media (min-width: 40rem) {
